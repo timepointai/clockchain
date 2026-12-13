@@ -1,5 +1,7 @@
 # Corpus audit and source crawl
 
+> Describes the legacy v0 node; v1 does not serve these routes.
+
 The audit supports Clockchain's goal of historical truth by measuring ledger
 integrity, graph consistency and evidence coverage separately, then preparing
 claims for source review. Signatures, graph checks, source retrieval and replay

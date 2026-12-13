@@ -21,8 +21,16 @@ There are two ways to read:
 G=https://clockchain.timepointai.com/public/v1
 curl -fsS "$G/health"
 curl -fsS "$G/snapshot"                     # the whole committed corpus
-curl -fsS "$G/subjects/$SUBJECT_ID"         # one subject; id is 64 lowercase hex
+
+# A subject id is 64 lowercase hex. The snapshot lists each id as an array of
+# 32 bytes under `subjects`. This takes the first one and prints it as hex:
+SUBJECT_ID=$(curl -fsS "$G/snapshot" | python3 -c \
+  'import json,sys; print(bytes(json.load(sys.stdin)["subjects"][0]["subject"]).hex())')
+curl -fsS "$G/subjects/$SUBJECT_ID"         # one subject
 ```
+
+On 2026-12-13 the public corpus holds one subject, so `SUBJECT_ID` is
+`95f7fe1657244266479c74a54779f953972d92f2b6d5712383a9ad87a75185b6`.
 
 Against a node you operate, the read routes need a Bearer read key. Supply it
 through the environment and never paste it into source:

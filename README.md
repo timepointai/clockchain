@@ -39,15 +39,32 @@ each consumer and its migration path, and
 Version 1 has run in production since 2026-10-02. The data is small: one
 subject, the 1968 Engelbart demo, and two events. The node is private. A
 read-only public gateway serves the corpus at
-`https://clockchain.timepointai.com/public/v1`, and a static
-[explorer](web/explorer/README.md) at `https://timepoint-clockchain-explorer.fly.dev`
-reads it and verifies entries in your browser. Further entries and any content
+`https://clockchain.timepointai.com/public/v1`. The static
+[explorer](web/explorer/README.md) in `web/explorer` reads the gateway and
+verifies entries in your browser. You can build and run it locally. Its hosted
+app is not currently running. Further entries and any content
 generation are owner decisions, listed in [HOLD.md](HOLD.md). Release notes are
 in [docs/releases/](docs/releases/v1.2.md).
 
 Public source does not give access to the private instance or its data. No
 software license is granted beyond the repository host's terms; upstream
 dependency licenses still apply.
+
+## Try it (no install)
+
+The public gateway needs no key. It allows 60 requests a minute per address.
+
+```sh
+G=https://clockchain.timepointai.com/public/v1
+curl -fsS "$G/health"      # ledger identity and posture
+curl -fsS "$G/snapshot"    # the whole committed corpus
+curl -fsS "$G/subjects/95f7fe1657244266479c74a54779f953972d92f2b6d5712383a9ad87a75185b6"
+```
+
+The last command reads the one subject in the corpus, the 1968 Engelbart demo.
+A subject id is 64 lowercase hex characters. The snapshot lists ids as byte
+arrays under `subjects`; [docs/USING-THE-NODE.md](docs/USING-THE-NODE.md) shows
+how to turn one into hex.
 
 ## Quick start
 
@@ -85,12 +102,7 @@ regression tests. It is not part of the v1 service.
 ## Map of the docs
 
 - [START-HERE.md](START-HERE.md): the shortest route in.
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the pieces fit together.
-- [docs/TOPOLOGY.md](docs/TOPOLOGY.md): every surface of the stack.
-- [docs/USING-THE-NODE.md](docs/USING-THE-NODE.md) and [docs/PUBLIC-ACCESS.md](docs/PUBLIC-ACCESS.md): the APIs.
-- [docs/reference/openapi.json](docs/reference/openapi.json): every route.
-- [docs/LOCAL-DEV.md](docs/LOCAL-DEV.md): running it locally.
-- [docs/README.md](docs/README.md): all docs, sorted into start here, reference, operations and history.
+- [docs/README.md](docs/README.md): every doc, sorted by purpose.
 
 ## Working on it
 

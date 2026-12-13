@@ -1,5 +1,7 @@
 # Adaptive generation and continuous model qualification
 
+> Generation is held; see [HOLD.md](../HOLD.md).
+
 Status: first implementation delivered, 2026-09-24. The human-selected hosted
 runtime, daily catalog discovery, frozen-suite evaluator and worker v2 integration
 are implemented. See [the operating workflow](MODEL-OPERATIONS.md) for exact

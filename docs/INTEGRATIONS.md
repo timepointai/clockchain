@@ -1,5 +1,7 @@
 # Integrations
 
+> Historical audit, accurate for its pinned commits. The three consumer services it covers were stopped on 2026-12-13.
+
 Stage (g) G7 ([STAGE-G.md](design/STAGE-G.md)). This page records every audited
 consumer of the Clockchain node API, what each one does now that production
 serves only the private v1 routes, and how each maps onto the G5 public read
@@ -7,8 +9,9 @@ contract (`/public/v1`). It also describes the typed clients in
 [`clients/`](../clients/README.md) and the draft consumer pull requests.
 
 No secret value, private hostname or production URL appears here, except the
-public gateway origin the owner published on 2026-10-09
-(`https://timepoint-clockchain-gateway.fly.dev`). Where a consumer has a production default URL,
+public gateway origin, `https://clockchain.timepointai.com` (custom domain since
+2026-10-14), and its alias `https://timepoint-clockchain-gateway.fly.dev`, which the
+owner published on 2026-10-09. Where a consumer has a production default URL,
 this page says so without quoting it.
 
 ## Method
@@ -440,15 +443,16 @@ separate owner step per repository.
 To keep a deployment off, leave `CLOCKCHAIN_V1_PUBLIC_ENABLED` unset or set it
 to `false`. An empty value may fail settings validation at boot. The flag takes
 effect only together with a non-empty `CLOCKCHAIN_V1_PUBLIC_URL`. The value is the
-bare gateway origin, `https://timepoint-clockchain-gateway.fly.dev`: the vendored client appends
+bare gateway origin, `https://clockchain.timepointai.com` (the alias
+`https://timepoint-clockchain-gateway.fly.dev` also answers): the vendored client appends
 `/public/v1` itself, so a value that already ends in `/public/v1` produces
 `/public/v1/public/v1` and every read fails.
 
 | Repository | PR and status | With the flag on |
 |---|---|---|
-| timepoint-mcp | [timepoint-mcp#13](https://github.com/timepointai/timepoint-mcp/pull/13), merged 2026-10-09; on since 2026-10-12 on Fly | v1 read tools replace the legacy read tools; write tools unchanged |
-| timepoint-api-gateway | [timepoint-api-gateway#56](https://github.com/timepointai/timepoint-api-gateway/pull/56), merged 2026-10-09; on since 2026-10-12 on Fly | Read-only `/api/v1/clockchain/v1/*` passthrough to `/public/v1` |
-| timepoint-web-app | [timepoint-web-app#345](https://github.com/timepointai/timepoint-web-app/pull/345), merged 2026-10-09; on since 2026-10-12 on Fly | `/clockchain` lists v1 subjects, and `/clockchain/v1/subjects/{id}` shows one. With the flag off that URL still reaches the legacy handler |
+| timepoint-mcp | [timepoint-mcp#13](https://github.com/timepointai/timepoint-mcp/pull/13), merged 2026-10-09; on from 2026-10-12 on Fly; service stopped 2026-12-13 | v1 read tools replace the legacy read tools; write tools unchanged |
+| timepoint-api-gateway | [timepoint-api-gateway#56](https://github.com/timepointai/timepoint-api-gateway/pull/56), merged 2026-10-09; on from 2026-10-12 on Fly; service stopped 2026-12-13 | Read-only `/api/v1/clockchain/v1/*` passthrough to `/public/v1` |
+| timepoint-web-app | [timepoint-web-app#345](https://github.com/timepointai/timepoint-web-app/pull/345), merged 2026-10-09; on from 2026-10-12 on Fly; service stopped 2026-12-13 | `/clockchain` lists v1 subjects, and `/clockchain/v1/subjects/{id}` shows one. With the flag off that URL still reaches the legacy handler |
 
 No PR was opened for timepoint-beta, which has nothing to migrate, or for
 timepoint-flash, which is archived and has no v1 mapping.

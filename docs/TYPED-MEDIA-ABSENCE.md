@@ -1,5 +1,7 @@
 # Typed media absence
 
+> Describes the legacy v0 node; v1 does not serve these routes.
+
 Contract: [Telemetry PR #4](https://github.com/timepointai/timepoint-telemetry/pull/4),
 `docs/proposals/TYPED-MEDIA-ABSENCE.md`. Sean authorized preparing the contract
 and consumer together on 2026-09-12. Merge and deployment are pending; this is

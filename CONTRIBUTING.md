@@ -20,7 +20,7 @@ or give access to private deployments or data.
 2. Keep one concern per pull request.
 3. Run the checks below before you push.
 4. Open a pull request against `main`. Say what changed and why, and which checks you ran.
-5. CI must be green. Merging does not deploy. The owner releases explicitly, as in [docs/CICD-FLY.md](docs/CICD-FLY.md).
+5. CI must be green. Merging does not deploy. The owner releases explicitly, as in [docs/OPERATIONS.md](docs/OPERATIONS.md) section 2.
 
 Work starts from an explicit scope from the owner. No old backlog is an active order.
 
