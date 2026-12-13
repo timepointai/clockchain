@@ -4,6 +4,8 @@
 //!   * `cc-node serve` (or no argument) — run the axum server.
 //!   * `cc-node migrate` — connect using `DATABASE_URL`, run migrations, exit.
 //!   * `cc-node provision-v1` — v1 mode only: provision and bind the v1 store.
+//!   * `cc-node --help` / `--version` — print usage or the build revision,
+//!     before any environment is read.
 //!
 //! `CC_NODE_LEDGER` selects the ledger. Absent, everything below the dispatch
 //! is the legacy v0 node, unchanged. `v1` serves the v1 store instead and
@@ -36,8 +38,54 @@ use tracing_subscriber::{
 /// never start until a human fixes a variable" from "this crashed".
 const EX_CONFIG: i32 = 78;
 
+/// `EX_UNAVAILABLE` from `sysexits.h`: a service this process needs could not
+/// be reached. The same code `provision-v1` and v1 `serve` use for a database
+/// that is down.
+const EX_UNAVAILABLE: i32 = 69;
+
+/// What `--help` prints. Kept to what a first run needs; the full variable
+/// list is in `config.rs` and `docs/LOCAL-DEV.md`.
+const USAGE: &str = "\
+cc-node — the Clockchain node server
+
+Usage: cc-node [COMMAND]
+
+Commands:
+  serve         Run the HTTP server (the default when no command is given)
+  migrate       Apply the schema migrations to DATABASE_URL, then exit
+  provision-v1  Provision and bind the v1 store, then exit (needs CC_NODE_LEDGER=v1)
+
+Options:
+  -h, --help     Print this help
+  -V, --version  Print the binary name and build revision
+
+Environment a first run needs:
+  DATABASE_URL     Postgres connection URL. Required by every command.
+  CC_NODE_POSTURE  `live` (reads and writes) or `frozen` (reads only).
+                   Required by serve; there is no default.
+  CC_NODE_API_KEY  The API key. Required by serve; at least 32 characters.
+                   Generate one with `openssl rand -hex 32`.
+
+Also read: PORT (listen port, default 8080) and CC_NODE_LEDGER (unset for the
+legacy node, `v1` for the v1 store, which also needs the CC_V1_* variables).
+For a local database, run `make db-up`.";
+
 #[tokio::main]
 async fn main() {
+    // Help and version come first: they read no environment, so a missing or
+    // wrong variable cannot hide them.
+    match std::env::args().nth(1).as_deref() {
+        Some("--help" | "-h" | "help") => {
+            println!("{USAGE}");
+            return;
+        }
+        Some("--version" | "-V") => {
+            println!("cc-node {}", cc_node::protocol::BUILD_REV);
+            return;
+        }
+        _ => {}
+    }
+
     // Preserve fmt::init's RUST_LOG target filtering while keeping stdout
     // available for the provision-v1 JSON report.
     let targets = match std::env::var("RUST_LOG") {
@@ -83,7 +131,10 @@ async fn main() {
             std::process::exit(EX_CONFIG);
         }
         (Some(other), _) => {
-            eprintln!("cc-node: unknown subcommand {other:?}; expected `serve` or `migrate`");
+            eprintln!(
+                "cc-node: unknown subcommand {other:?}; expected `serve`, `migrate` or \
+                 `provision-v1`. Run `cc-node --help` for usage."
+            );
             std::process::exit(EX_CONFIG);
         }
     }
@@ -181,13 +232,52 @@ async fn run_migrate() {
             std::process::exit(EX_CONFIG);
         }
     };
-    let pool = cc_ledger::connect(&url)
-        .await
-        .expect("connect to DATABASE_URL");
-    cc_ledger::run_migrations(&pool)
-        .await
-        .expect("run migrations");
+    let pool = match cc_ledger::connect(&url).await {
+        Ok(pool) => pool,
+        Err(e) => {
+            eprintln!(
+                "cc-node: cannot reach the database at DATABASE_URL: {}. Is Postgres running? \
+                 Try `make db-up`.",
+                without_url(&e.to_string(), &url)
+            );
+            std::process::exit(EX_UNAVAILABLE);
+        }
+    };
+    if let Err(e) = cc_ledger::run_migrations(&pool).await {
+        eprintln!(
+            "cc-node: the migrations did not apply: {}. Fix the cause and run \
+             `cc-node migrate` again.",
+            without_url(&e.to_string(), &url)
+        );
+        std::process::exit(1);
+    }
     println!("migrations applied ok");
+}
+
+/// An error message that is safe to print next to `DATABASE_URL`.
+///
+/// The database driver's errors name the failure, not the connection string,
+/// but that is its behavior rather than a guarantee of ours. If the message
+/// contains the URL or its password, it is withheld whole.
+fn without_url(message: &str, url: &str) -> String {
+    const WITHHELD: &str = "(error text withheld because it contained the connection string)";
+    if !url.is_empty() && message.contains(url) {
+        return WITHHELD.to_string();
+    }
+    match url_password(url) {
+        Some(password) if message.contains(password) => WITHHELD.to_string(),
+        _ => message.to_string(),
+    }
+}
+
+/// The password of a `scheme://user:password@host/...` URL, as written.
+fn url_password(url: &str) -> Option<&str> {
+    let rest = url.split_once("://")?.1;
+    // The last `@` ends the user information, so a password containing `/`,
+    // `?` or `@` is still found whole.
+    let userinfo = rest.rsplit_once('@')?.0;
+    let password = userinfo.split_once(':')?.1;
+    (!password.is_empty()).then_some(password)
 }
 
 /// Run the axum server. No database access on startup.
@@ -233,4 +323,38 @@ async fn run_server() {
     };
 
     axum::serve(listener, router(state)).await.expect("serve");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_error_naming_the_url_or_password_is_withheld() {
+        let url = "postgres://user:sekret@127.0.0.1:5432/db";
+        assert!(!without_url(&format!("could not open {url}"), url).contains("sekret"));
+        assert!(!without_url("password sekret was refused", url).contains("sekret"));
+    }
+
+    #[test]
+    fn an_ordinary_error_is_printed_as_is() {
+        let url = "postgres://user:sekret@127.0.0.1:5432/db";
+        let message = "error communicating with database: Connection refused (os error 61)";
+        assert_eq!(without_url(message, url), message);
+        // No password, nothing to match on.
+        assert_eq!(without_url(message, "postgres://127.0.0.1/db"), message);
+        assert_eq!(
+            without_url(message, "postgres://user@127.0.0.1/db"),
+            message
+        );
+    }
+
+    #[test]
+    fn the_password_is_read_from_the_user_information() {
+        assert_eq!(url_password("postgres://u:p@h/db"), Some("p"));
+        assert_eq!(url_password("postgres://u:p@ss/w@h/db"), Some("p@ss/w"));
+        assert_eq!(url_password("postgres://u@h/db"), None);
+        assert_eq!(url_password("postgres://h/db"), None);
+        assert_eq!(url_password("not a url"), None);
+    }
 }

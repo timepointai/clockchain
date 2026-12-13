@@ -56,7 +56,11 @@ pub async fn ephemeral_empty_db() -> (PgPool, Cleanup) {
 async fn provision(empty: bool) -> (PgPool, Cleanup) {
     let base = std::env::var("TEST_DATABASE_URL")
         .or_else(|_| std::env::var("DATABASE_URL"))
-        .expect("TEST_DATABASE_URL or DATABASE_URL must be set");
+        .expect(
+            "cc-testkit: neither TEST_DATABASE_URL nor DATABASE_URL is set. These tests need a \
+             real Postgres: start one with `make db-up` and run them with `make test`, or set \
+             TEST_DATABASE_URL to a Postgres URL whose user may create databases",
+        );
 
     // The media reserve is a percent of the volume holding the media directory.
     // Under test that directory is a temporary path on the host disk, not the
@@ -96,9 +100,10 @@ async fn provision(empty: bool) -> (PgPool, Cleanup) {
     // always taken. A green suite on a dirty cluster is not evidence about a
     // clean one.
     const PROVISION_LOCK: i64 = 0x001b_0cc0_de1e_d6e5_u64 as i64;
-    let mut admin = PgConnection::connect(&base)
-        .await
-        .expect("connect to admin database");
+    let mut admin = PgConnection::connect(&base).await.expect(
+        "cc-testkit: cannot connect to the Postgres named by TEST_DATABASE_URL (or \
+             DATABASE_URL). Is it running? Start it with `make db-up`",
+    );
     sqlx::query("SELECT pg_advisory_lock($1)")
         .bind(PROVISION_LOCK)
         .execute(&mut admin)
@@ -139,10 +144,51 @@ async fn provision(empty: bool) -> (PgPool, Cleanup) {
     )
 }
 
-/// Replace the database segment of a Postgres URL with `name`.
+/// Replace the database segment of a Postgres URL with `name`, keeping any
+/// `?query` suffix (for example `?sslmode=disable`).
 fn swap_db_name(base: &str, name: &str) -> String {
-    match base.rsplit_once('/') {
+    let (location, query) = match base.split_once('?') {
+        Some((location, query)) => (location, Some(query)),
+        None => (base, None),
+    };
+    let swapped = match location.rsplit_once('/') {
         Some((prefix, _)) => format!("{prefix}/{name}"),
-        None => format!("{base}/{name}"),
+        None => format!("{location}/{name}"),
+    };
+    match query {
+        Some(query) => format!("{swapped}?{query}"),
+        None => swapped,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::swap_db_name;
+
+    #[test]
+    fn the_database_name_is_replaced() {
+        assert_eq!(
+            swap_db_name("postgres://u:p@localhost:5432/clockchain", "cc_test_1"),
+            "postgres://u:p@localhost:5432/cc_test_1"
+        );
+    }
+
+    #[test]
+    fn a_query_string_is_kept() {
+        assert_eq!(
+            swap_db_name(
+                "postgres://u:p@localhost:5432/clockchain?sslmode=disable",
+                "cc_test_1"
+            ),
+            "postgres://u:p@localhost:5432/cc_test_1?sslmode=disable"
+        );
+        // A `/` inside the query is not mistaken for the database separator.
+        assert_eq!(
+            swap_db_name(
+                "postgres://u:p@localhost/clockchain?sslrootcert=/etc/ca.pem&sslmode=verify-full",
+                "cc_test_1"
+            ),
+            "postgres://u:p@localhost/cc_test_1?sslrootcert=/etc/ca.pem&sslmode=verify-full"
+        );
     }
 }

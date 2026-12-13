@@ -12,9 +12,11 @@
 //!   keygen           print a fresh migrator seed (dev convenience)
 //!   commit-exhibit   SHA-256 a frozen corpus, record the commitment
 //!   genesis          node 0: exhibit commitment + governed constants, as moments
+//!   mint             mint claims from a JSON array as entities + moments
 //!   migrate-batch    replay the exhibit's `nodes` block as entities + moments
 //!   migrate-edges    replay the exhibit's `edges` block as typed relations
 //!   declare-vocabulary  derive the governed claim-type vocabulary from the corpus
+//!   classify         validate (or build) a TT classification profile; no database
 //!   status           what the ledger holds
 //!   mirror           build THIS ledger from another node's event export
 
@@ -46,11 +48,10 @@ use sqlx::Row;
 /// first-class entity under its own discipline (whitepaper §ledger).
 const NODE_ZERO: i64 = 0;
 
-/// Seconds from the Unix epoch to J2000.0, the pinned Clock Zero.
-
 #[derive(Parser)]
 #[command(
     name = "cc-migrator",
+    version,
     about = "Replay the founding exhibit. No bypass."
 )]
 struct Cli {
