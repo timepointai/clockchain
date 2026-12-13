@@ -44,9 +44,10 @@ curl -H "Authorization: Bearer $CC_NODE_API_KEY" http://localhost:8080/health/de
 ```
 
 `/health` needs no key. Every other route needs the `Authorization: Bearer`
-header. `/health/deep` reads the database: on a freshly migrated one it answers
-`200` with `"status":"ok"` and `"ledger":null`. A `401` means the key or the
-header is wrong. A `503` means the node cannot read its database.
+header. `/health/deep` reads the database: a healthy node answers `200` with
+`"status":"ok"`, and on a freshly migrated database `"ledger"` is `null`. A
+`401` means the key or the header is wrong. A `503` means a check failed; its
+body names which one.
 
 `make` with no target lists every target. Stop the node with Ctrl-C. `make
 db-down` stops the database and deletes its data.
@@ -332,11 +333,14 @@ curl -H "Authorization: Bearer $CC_NODE_READ_KEY" http://127.0.0.1:8081/v1/snaps
 curl -H "Authorization: Bearer $CC_NODE_READ_KEY" http://127.0.0.1:8081/v1/subjects/SUBJECT_HEX
 ```
 
-**8. Tear down.** Stop the node (Ctrl-C), drop the database and delete the work
-directory `$W`, which holds the synthetic seed.
+**8. Tear down.** Stop the node first: Ctrl-C in its terminal, or `kill %1` if
+you started it in the background. The database cannot be dropped while the
+node is connected. Then drop the database and delete the work directory `$W`,
+which holds the synthetic seed.
 
 ```sh
 psql "$ADMIN" -c 'DROP DATABASE cc_v1_local'
+rm -r "$W"
 unset CC_NODE_LEDGER CC_V1_INSTANCE CC_V1_CURATORS CC_NODE_API_KEY CC_NODE_READ_KEY \
   CC_NODE_POSTURE DATABASE_URL PORT
 ```

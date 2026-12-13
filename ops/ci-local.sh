@@ -47,11 +47,15 @@ export TEST_DATABASE_URL DATABASE_URL="$TEST_DATABASE_URL"
 # The client fixture recorder creates its throwaway databases on this cluster too.
 export FIXTURE_ADMIN_URL="${FIXTURE_ADMIN_URL:-$TEST_DATABASE_URL}"
 
-# The test `boot_failures_print_no_credentials` rewrites the password in this
-# URL and fails if there is none. Refuse now rather than an hour in.
-[[ "$TEST_DATABASE_URL" =~ ^postgres(ql)?://[^:/@]+:[^@]+@ ]] || {
-    echo "TEST_DATABASE_URL must have a user and a password (postgres://user:password@host:port/db);" >&2
-    echo "the test boot_failures_print_no_credentials fails without a password" >&2
+# This script drops databases, so the URL must name one local cluster in full:
+# user, password, a loopback host, a port and a database, with no query string.
+# Anything looser lets libpq fill the gaps from PGHOST, PGPORT or the socket, or
+# points the drops at a remote server. The password is also needed by the test
+# `boot_failures_print_no_credentials`, which rewrites it and fails without one.
+[[ "$TEST_DATABASE_URL" =~ ^postgres(ql)?://[^:/@]+:[^@]+@(localhost|127\.0\.0\.1|\[::1\]):[0-9]+/[^/?]+$ ]] || {
+    echo "TEST_DATABASE_URL must be postgres://user:password@localhost:port/db" >&2
+    echo "(a loopback host, an explicit port, no query string): this script drops" >&2
+    echo "cc_test_% databases and the cc_app role on the cluster it names" >&2
     exit 1
 }
 
