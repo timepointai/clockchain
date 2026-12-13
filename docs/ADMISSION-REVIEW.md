@@ -1,3 +1,5 @@
+> Describes the legacy v0 node; v1 does not serve these routes.
+
 > Current v1 implementation: [Stage (e) review boundary](design/STAGE-E.md).
 > The normal node remains legacy. The owner selected full stages (a)–(e);
 > Refs #6, with final disposition reserved for the owner after (e) and operational evidence.
@@ -265,6 +267,3 @@ immutable image digest and retain private endpoint/status receipts. An empty
 production node can prove empty reads and missing-entity errors, not positive
 stored-prose behavior. Exercise populated cases against the same immutable image
 with isolated synthetic data; never populate production to make a check pass.
-
-Python test-count differences are reconciled by name in
-[TEST-ACCOUNTING.md](TEST-ACCOUNTING.md), with a reproducible discovery script.

@@ -1,6 +1,7 @@
 # Operator tools
 
-Start with [private owner releases](../docs/CICD-FLY.md). GitHub CI has no production
+Start with the v1 update lane in [OPERATIONS](../docs/OPERATIONS.md) section 2;
+access and the launch-era modes are in [CICD-FLY](../docs/CICD-FLY.md). GitHub CI has no production
 credentials and never deploys. Keep operator evidence and credentials outside this repo.
 
 | Tool | Purpose |
@@ -27,8 +28,9 @@ Content publication needs its own human approvals and execution. A deploy author
 is not a content approval. Do not edit approved artifact bytes, applied migrations,
 ledger identity, or signed evidence during cleanup. Missing checks remain NOT RUN.
 
-Legacy repair and Railway scripts are historical utilities. Do not use them against
-production based on their presence here. Current deployment uses Fly only.
+Legacy repair scripts are historical utilities. Do not use them against
+production based on their presence here. Railway is retired; its deploy stub
+and database proxy script were removed on 2026-12-13. Deployment uses Fly only.
 
 ## Operating the live v1 node
 
