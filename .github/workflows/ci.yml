@@ -22,6 +22,7 @@ jobs:
   check:
     name: fmt · clippy · test (real Postgres)
     runs-on: ubuntu-latest
+    timeout-minutes: 120
 
     services:
       postgres:
@@ -40,6 +41,14 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@1.97.1

@@ -54,8 +54,11 @@ the local database and run the Rust gate:
 
 ```sh
 make db-up
+make db-wait      # until Postgres accepts connections
 make check        # cargo fmt check, Clippy with warnings as errors, cargo test
 ```
+
+`make` with no target lists every target.
 
 CI runs more than `make check`. In `.github/workflows/ci.yml` the job `check` also:
 
@@ -67,10 +70,15 @@ CI runs more than `make check`. In `.github/workflows/ci.yml` the job `check` al
 
 Two more jobs run the TypeScript client (`clients-ts`: `npm ci`, `npm run typecheck`, `npm test` in `clients/typescript`) and the Stage 0 reference fold (`stage0`).
 
-`ops/ci-local.sh` reproduces the format, Clippy, Wasm core build, Rust test and
-Python operator steps. **It drops every `cc_test_%` database and the `cc_app`
-role on the cluster it points at.** Use an isolated local cluster, never a shared
-or production one. Details are in [docs/LOCAL-DEV.md](docs/LOCAL-DEV.md).
+`make wasm`, `make explorer-test` and `make ops-test` run the Wasm, explorer and
+Python operator commands exactly as the workflow does (`make ops-deps` installs
+the Python packages).
+
+`ops/ci-local.sh` runs the steps of the `check` job in order, except the
+`pip install`. It does not run the `clients-ts` or `stage0` jobs. **It drops
+every `cc_test_%` database and the `cc_app` role on the cluster named by
+`TEST_DATABASE_URL`.** Use an isolated local cluster, never a shared or
+production one. Details are in [docs/LOCAL-DEV.md](docs/LOCAL-DEV.md).
 
 Run the checks that match your change. A docs-only change needs none, but run
 `python3 -m unittest discover -s ops -p 'test_*.py'` if you touched

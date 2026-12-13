@@ -56,6 +56,7 @@ You need Docker and the Rust toolchain pinned in `rust-toolchain.toml`
 
 ```sh
 make db-up        # Postgres in Docker
+make db-wait      # until it accepts connections
 make check        # format, Clippy, then the Rust tests on a real database
 ```
 

@@ -5,6 +5,52 @@ is marked with whether it was run when this page was written (23 November
 2026, macOS). "Not run" means it comes from the Makefile or CI config and has
 not been exercised for this page.
 
+The sections "Quick start" and "Run a v1 node with synthetic data", the
+Postgres 18 Compose file and the `make` targets `up`, `db-wait`, `wasm`,
+`explorer-test` and `ops-test` were added on 13 December 2026 on a machine with
+no Docker. Their commands were checked against the code and with `make -n`, and
+were not run.
+
+## Quick start
+
+From a clone to a local node that answers, in legacy mode. You need Docker with
+Compose, `rustup`, `make`, `openssl` and `curl`. Not run.
+
+```sh
+git clone https://github.com/timepointai/clockchain.git
+cd clockchain
+cargo --version          # must print 1.97.1; rustup installs the pinned toolchain
+cp .env.example .env
+```
+
+Edit `.env`: uncomment `CC_NODE_POSTURE` and `CC_NODE_API_KEY`, and replace
+`changeme` with the output of `openssl rand -hex 32`. The node refuses to start
+without both, and refuses `changeme`.
+
+Terminal 1:
+
+```sh
+set -a; . ./.env; set +a   # cc-node and make do not read .env themselves
+make up                    # start Postgres 18, wait for it, apply migrations
+make run                   # serves on port 8080; the first build takes minutes
+```
+
+Terminal 2, once terminal 1 prints `cc-node starting`:
+
+```sh
+set -a; . ./.env; set +a
+curl http://localhost:8080/health
+curl -H "Authorization: Bearer $CC_NODE_API_KEY" http://localhost:8080/health/deep
+```
+
+`/health` needs no key. Every other route needs the `Authorization: Bearer`
+header. `/health/deep` reads the database: on a freshly migrated one it answers
+`200` with `"status":"ok"` and `"ledger":null`. A `401` means the key or the
+header is wrong. A `503` means the node cannot read its database.
+
+`make` with no target lists every target. Stop the node with Ctrl-C. `make
+db-down` stops the database and deletes its data.
+
 ## The short story
 
 Clockchain keeps its guarantees in PostgreSQL: the log is append-only, the
@@ -48,19 +94,40 @@ cargo clippy --all-targets -- -D warnings
 ## Start the database
 
 ```sh
-make db-up          # docker compose up -d db   (not run: Docker was not running)
+make db-up          # docker compose up -d db; returns before Postgres is ready
+make db-wait        # asks pg_isready once a second, 30 tries, then fails
 ```
 
-This starts Postgres 17 from [`docker-compose.yml`](../docker-compose.yml) with
-database, user and password all `clockchain`, on port 5432. To use another host
-port, set `DB_PORT` for Compose. The Makefile defaults `DATABASE_URL` and
-`TEST_DATABASE_URL` to `postgres://clockchain:clockchain@localhost:5432/clockchain`.
-Override them on the command line if you use another Postgres.
+Not run: there was no Docker. `make up` runs both and then `make migrate`. Run
+`make db-wait` before anything that connects, such as `make test`.
 
-You may use any Postgres you control instead. Production runs Postgres 18 and
-CI uses 18, so test anything version-specific on 18.
+This starts Postgres 18, the version CI and production use, from
+[`docker-compose.yml`](../docker-compose.yml) with database, user and password
+all `clockchain`, on port 5432. To use another host port, set `DB_PORT` for
+Compose. The Makefile defaults `DATABASE_URL` and `TEST_DATABASE_URL` to
+`postgres://clockchain:clockchain@localhost:5432/clockchain`. Override them on
+the command line if you use another Postgres.
+
+**If you have a volume from the earlier Postgres 17 Compose file, run
+`make db-down` first.** The Postgres 18 image keeps its data in a different
+directory (the volume is now mounted at `/var/lib/postgresql`, not
+`/var/lib/postgresql/data`) and does not start on the old volume. `make db-down`
+deletes the local data.
+
+You may use any Postgres you control instead of Docker. `make migrate`, `make
+run`, `make test` and `make ops-test` only need `DATABASE_URL` or
+`TEST_DATABASE_URL`; `make up`, `db-up`, `db-wait` and `db-down` are the Docker
+ones.
 
 `make db-down` stops the database and deletes its volume.
+
+### How variables reach the node
+
+`cc-node` reads its settings from the process environment. It does not read
+`.env`, and the Makefile does not include it. Docker Compose reads `.env` by
+itself, for `DB_PORT` only. [`.env.example`](../.env.example) lists the
+variables; copy it to `.env`, edit it, and load it into each shell with
+`set -a; . ./.env; set +a`, or export the variables by hand.
 
 ## Test
 
@@ -109,21 +176,31 @@ The Python client tests ran OK (68 tests):
 python3 -m unittest discover -s clients/python/tests -t clients/python
 ```
 
-Other test commands from CI (not run for this page):
+Other test commands from CI (not run for this page). The `make` targets run the
+same commands as the CI workflow:
 
 ```sh
-cargo build -p cc-wasm-verify --target wasm32-unknown-unknown --release
-node --test web/explorer/test/*.test.mjs
+make wasm            # cc-core, cc-filter, cc-wasm-vectors and cc-wasm-verify for wasm32
+make explorer-test   # node --test web/explorer/test/*.test.mjs
+make ops-deps        # python3 -m pip install -r ops/requirements.txt
+make ops-test        # builds cc-node, then the Python operator tests above
 cd clients/typescript && npm ci && npm run typecheck && npm test
 ```
 
-### The whole gate in one script
+### Most of the gate in one script
 
-`ops/ci-local.sh` runs format, Clippy, the Wasm core build, the Rust tests and
-the Python operator tests. Read this before you run it: it **drops every
-database whose name starts with `cc_test_` and the role `cc_app` on the cluster
-it connects to.** Run it only against an isolated local cluster. Supply
-`PGHOST`, `PGPORT`, `PGUSER` and `TEST_DATABASE_URL` for that cluster. Not run.
+`ops/ci-local.sh` runs the steps of the CI `check` job in order: format,
+Clippy, the three Wasm steps, the explorer tests, the rule-vector reference,
+the Rust tests, the client fixture check, the Python client tests and the
+Python operator tests. It does not install `ops/requirements.txt`, and it does
+not run the TypeScript client job or the Stage 0 job. It needs `node`, `psql`
+and `python3`.
+
+Read this before you run it: it **drops every database whose name starts with
+`cc_test_` and the role `cc_app` on the cluster it connects to.** Run it only
+against an isolated local cluster. It connects only to `TEST_DATABASE_URL`,
+cleanup included; the default is the Compose database. The URL must have a
+password, or the script refuses to start. Not run.
 
 ## Run a node
 
@@ -136,11 +213,20 @@ export CC_NODE_POSTURE=frozen                  # required: live or frozen
 export CC_NODE_API_KEY="$(openssl rand -hex 32)"   # required: the write key
 make migrate                                   # apply migrations/ (legacy mode only)
 make run                                       # serves on PORT, default 8080
-curl http://localhost:8080/health
 ```
 
-`cc-node` does not read `.env`. Export the variables yourself. Nothing here is a
-production secret.
+In a second shell with the same `CC_NODE_API_KEY`:
+
+```sh
+curl http://localhost:8080/health
+curl -H "Authorization: Bearer $CC_NODE_API_KEY" http://localhost:8080/health/deep
+```
+
+`make migrate` needs the database to be accepting connections; with Compose,
+`make up` waits for it. `cc-node` does not read `.env`: export the variables
+yourself or load the file as in
+[How variables reach the node](#how-variables-reach-the-node). Nothing here is
+a production secret.
 
 To run in v1 mode, set `CC_NODE_LEDGER=v1`, `CC_V1_INSTANCE` (64 lowercase hex
 characters) and `CC_V1_CURATORS` (comma-separated 64-character hex public keys).
@@ -156,6 +242,124 @@ with `CC_GATEWAY_NODE_URL` (an `http` or `https` origin, no path),
 
 Do not run the owner tools in `ops/` that deploy or touch Fly. They need keys you
 do not have and act on the private instance.
+
+## Run a v1 node with synthetic data
+
+These are the steps [`clients/fixtures/record.py`](../clients/fixtures/record.py)
+performs (`v1_node` and `publish`), written out to run by hand: a throwaway
+database, `provision-v1`, `serve`, then one signed synthetic entry. CI runs
+`record.py --check`; the hand-written steps below were not run. Everything
+is synthetic and local. Do not use real content, and do not use a key or seed
+from anywhere else.
+
+You need a running local Postgres (`make db-up db-wait`), `psql`, `openssl` and
+`curl`.
+
+**1. Build the binaries and make a work directory outside the checkout.**
+
+```sh
+cargo build -p cc-node --bin cc-node -p cc-publisher --bin cc-publisher
+BIN="$PWD/target/debug"
+W="$(mktemp -d)"
+```
+
+**2. Create a throwaway database.** A v1 node needs its own database, never one
+that `make migrate` has touched.
+
+```sh
+ADMIN=postgres://clockchain:clockchain@localhost:5432/clockchain
+psql "$ADMIN" -c 'CREATE DATABASE cc_v1_local'
+```
+
+**3. Make a synthetic curator key and set the node's variables.** `keygen`
+writes a new random seed with mode 0600 and prints its public key.
+
+```sh
+"$BIN/cc-publisher" v1 keygen --out "$W/curator.seed"
+
+export CC_NODE_LEDGER=v1
+export DATABASE_URL=postgres://clockchain:clockchain@localhost:5432/cc_v1_local
+export CC_V1_INSTANCE="$(openssl rand -hex 32)"
+export CC_V1_CURATORS="$("$BIN/cc-publisher" v1 pubkey --key "$W/curator.seed")"
+export CC_NODE_API_KEY="$(openssl rand -hex 32)"     # write key
+export CC_NODE_READ_KEY="$(openssl rand -hex 32)"    # read key; must differ
+export CC_NODE_POSTURE=live                          # frozen refuses the submit
+export PORT=8081
+```
+
+**4. Provision, then serve.** `provision-v1` creates the `cc_v1` schema, binds
+the instance and curator set, and prints the identity as JSON. `serve` never
+provisions.
+
+```sh
+"$BIN/cc-node" provision-v1
+"$BIN/cc-node" serve
+```
+
+**5. In a second shell with the same variables, check it is ready.** Copy the
+`export` lines above into it, or run the rest from the first shell with the
+node in the background (`"$BIN/cc-node" serve &`).
+
+```sh
+curl http://127.0.0.1:8081/ready      # 200 {"serving":true,...}
+curl http://127.0.0.1:8081/health     # ledger "v1", your instance and curator
+```
+
+**6. Sign one synthetic entry offline and submit it.** `genesis` writes
+`body.bin`, `envelope.bin` and `preview.json` into a new directory. `submit`
+reads the write key from `CC_NODE_API_KEY`, uploads the body, posts the
+envelope and reads both back.
+
+```sh
+printf 'Synthetic local entry. Not a historical claim.\n' > "$W/body.txt"
+chmod 600 "$W/body.txt"
+"$BIN/cc-publisher" v1 genesis --key "$W/curator.seed" \
+  --instance "$CC_V1_INSTANCE" \
+  --kind conflict-and-warfare --namespace local.synthetic --value entry-a \
+  --body "$W/body.txt" --asserted-time 1901-02-03 --out "$W/entry-a"
+"$BIN/cc-publisher" v1 submit --node http://127.0.0.1:8081 --dir "$W/entry-a"
+```
+
+`--kind` must be a node id of the pinned TT taxonomy; `conflict-and-warfare` is
+the one the fixtures use. `--node` accepts plain `http://` only for loopback
+addresses.
+
+**7. Read it back.** The subject id is the `subject` field of
+`$W/entry-a/preview.json`.
+
+```sh
+curl -H "Authorization: Bearer $CC_NODE_READ_KEY" http://127.0.0.1:8081/v1/snapshot
+curl -H "Authorization: Bearer $CC_NODE_READ_KEY" http://127.0.0.1:8081/v1/subjects/SUBJECT_HEX
+```
+
+**8. Tear down.** Stop the node (Ctrl-C), drop the database and delete the work
+directory `$W`, which holds the synthetic seed.
+
+```sh
+psql "$ADMIN" -c 'DROP DATABASE cc_v1_local'
+unset CC_NODE_LEDGER CC_V1_INSTANCE CC_V1_CURATORS CC_NODE_API_KEY CC_NODE_READ_KEY \
+  CC_NODE_POSTURE DATABASE_URL PORT
+```
+
+Differences from `record.py`: it derives its seed, instance and nonces from
+fixed public labels so its output is reproducible, picks free ports, publishes
+two entries, and also starts `cc-gateway`. To get that instead of the steps
+above:
+
+```sh
+cargo build -p cc-node --bin cc-node -p cc-publisher --bin cc-publisher \
+    -p cc-gateway --bin cc-gateway
+python3 clients/fixtures/record.py --check
+```
+
+It creates two databases named `cc_g7_fixture_<pid>_<random>` on the Postgres
+in `FIXTURE_ADMIN_URL` (default: the Compose database; a non-local host is
+refused), starts two v1 nodes and three gateways on loopback ports, compares what
+they answer with `clients/fixtures/v1/`, then stops every process and drops
+both databases. Nothing is left running to query afterwards. Without `--check`
+it rewrites the committed fixtures. The publisher commands are described in
+[PUBLISHER-V1.md](PUBLISHER-V1.md) and the routes in
+[USING-THE-NODE.md](USING-THE-NODE.md).
 
 ## Run the explorer
 
@@ -191,7 +395,9 @@ needed. Never change a migration that has been applied.
 - **`cargo` is older than 1.97.1 or ignores the pin.** Another `cargo` is first on
   your `PATH`. Put `$HOME/.cargo/bin` first.
 - **Tests cannot connect.** The database is not up, or `TEST_DATABASE_URL` or
-  `DATABASE_URL` points elsewhere. Check `docker compose ps`.
+  `DATABASE_URL` points elsewhere. Check `docker compose ps` and run `make db-wait`.
+- **The Compose database exits at start after an upgrade.** The volume was made
+  by the earlier Postgres 17 file. Run `make db-down`, then `make up`.
 - **Port 5432 already in use.** Another Postgres is running. Stop it, or set `DB_PORT`
   and update `DATABASE_URL`.
 - **`cc-node` exits at start.** `DATABASE_URL`, `CC_NODE_POSTURE` and `CC_NODE_API_KEY`
@@ -209,5 +415,6 @@ needed. Never change a migration that has been applied.
 - The Docker Compose database, `make test`, `make check`, running a node, the
   gateway, the Wasm builds and the explorer were not run. Docker was not running;
   the Rust and Python tests above ran against a throwaway Postgres 18 cluster instead.
-- `.env.example` was not read, so its contents are not described here. Compose
-  reads a `.env` file only for `DB_PORT`.
+- The Postgres 18 Compose file, `make up`, `make db-wait`, the quick start and
+  the v1 steps were written without Docker and were not run. The v1 steps follow
+  `clients/fixtures/record.py`, which CI runs.
