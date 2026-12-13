@@ -30,7 +30,8 @@ enablement; changing one needs a new dated owner decision.
 
 ## Contract: `/public/v1`
 
-Each route maps to exactly one node read route. The JSON equals the node's
+Each read route maps to exactly one node read route. The index is the one
+route the gateway answers itself. A read route's JSON equals the node's
 answer minus the top-level `instance` key. Embedded projection values (`rows`,
 `subjects`, `revision`, and the rest) pass through as the node's raw JSON text,
 never re-encoded, so a verifier can recompute commitments from the served bytes.
@@ -44,6 +45,7 @@ snapshot.
 
 | Route | Notes |
 | --- | --- |
+| `GET /public/v1` (also `/public/v1/` and `/`) | the index: `{service, routes[{path, description}], docs, openapi}` |
 | `GET /public/v1/health` | `{ledger, build, posture, fold_version{version,manifest}, filter_version, curators, max_hops, semantic}` |
 | `GET /public/v1/snapshot` | optional fold params; 409 on mismatch |
 | `GET /public/v1/subjects/{id}?as_of=` | |
@@ -51,6 +53,11 @@ snapshot.
 | `GET /public/v1/support?from=&to=&as_of=` | |
 | `GET /public/v1/receipts/{event}` | served since G4 merged: `{event, receipts}`, or 404 `no_receipt` |
 
+- The index is a fixed document: it lists the six read routes below it, each
+  with a path template and one line on what it returns, and links to this
+  page and to [the OpenAPI document](reference/openapi.json). The gateway
+  answers it with no node call, so it is served when the node is down. It
+  carries no `x-cache`, and is rate limited like any route.
 - `health` calls the node's anonymous `/health` without the read key. It is not
   cached and carries no `x-cache`.
 - The other four are corpus reads, sent with the read key, cached by corpus
@@ -94,15 +101,18 @@ node read.
 
 | Status | Body | Extra header | When |
 | --- | --- | --- | --- |
-| 405 | `{"error":"read_only"}` | `Allow: GET, HEAD, OPTIONS` | Any method other than GET, HEAD, OPTIONS, on any path, before routing |
+| 405 | `{"error":"read_only","detail":"This gateway is read-only. Use GET or HEAD."}` | `Allow: GET, HEAD, OPTIONS` | Any method other than GET, HEAD, OPTIONS, on any path, before routing |
 | 429 | `{"error":"rate_limited"}` | `Retry-After`: whole seconds, rounded up, at least 1 | Per-client limit exceeded, or the client table is full |
-| 404 | `{"error":"no_such_route"}` | | Any path not in the table above |
+| 404 | `{"error":"no_such_route","detail":"No such route. GET /public/v1 lists the routes."}` | | Any path not in the table above |
 | 503 | `{"error":"node_unavailable"}` | | See status mapping |
 | 502 | `{"error":"bad_gateway"}` | | See status mapping |
 
 Order per request: response headers, then the rate limit, then the method
 guard, then routing. Every request, including `OPTIONS`, a 405 and an unknown
 path, spends one rate-limit token. A refused request makes no node call.
+The 404 and the 405 carry a fixed `detail` sentence that says what to do
+next; match on `error`, which is unchanged. No other gateway refusal has a
+`detail`, and a refusal passed through from the node is the node's body.
 
 ### Headers
 

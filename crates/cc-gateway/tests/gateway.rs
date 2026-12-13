@@ -298,6 +298,20 @@ fn refusal(status: S, error: &str) -> (S, Json) {
     (status, json!({ "error": error }))
 }
 
+/// The gateway's own 404, with the hint it carries.
+fn no_such_route() -> (S, Json) {
+    let detail = "No such route. GET /public/v1 lists the routes.";
+    (
+        S::NOT_FOUND,
+        json!({ "error": "no_such_route", "detail": detail }),
+    )
+}
+
+/// The gateway's own 405 body.
+fn read_only() -> Json {
+    json!({ "error": "read_only", "detail": "This gateway is read-only. Use GET or HEAD." })
+}
+
 fn without_instance(mut v: Json) -> Json {
     v.as_object_mut().unwrap().remove("instance");
     v
@@ -474,10 +488,7 @@ async fn every_route_matches_the_node_minus_instance() {
     // keep theirs, or no client could check a signature or a canonical id.
     let embedded = &snapshot["rows"][0]["envelope"]["instance"];
     assert_eq!(embedded, &json!(INSTANCE));
-    assert_eq!(
-        gw.get("/public/v1/nope").await,
-        refusal(S::NOT_FOUND, "no_such_route")
-    );
+    assert_eq!(gw.get("/public/v1/nope").await, no_such_route());
     // Nothing but the mapped read routes ever reached the node.
     for path in rig.node.paths() {
         let mapped = [
@@ -639,15 +650,15 @@ async fn writes_are_refused_before_routing_and_never_reach_the_node() {
             assert_eq!(status, S::METHOD_NOT_ALLOWED, "{m} {path}");
             assert_eq!(headers["allow"], "GET, HEAD, OPTIONS");
             let refused: Json = serde_json::from_slice(&bytes).unwrap();
-            assert_eq!(refused, json!({ "error": "read_only" }), "{m} {path}");
+            assert_eq!(refused, read_only(), "{m} {path}");
         }
     }
     // There is no read route to a write or export path either.
     for path in &targets[2..] {
-        assert_eq!(gw.get(path).await, refusal(S::NOT_FOUND, "no_such_route"));
+        assert_eq!(gw.get(path).await, no_such_route());
     }
     for path in ["/v1/export", "/public/v1/export", "/v1/snapshot"] {
-        assert_eq!(gw.get(path).await, refusal(S::NOT_FOUND, "no_such_route"));
+        assert_eq!(gw.get(path).await, no_such_route());
     }
     let (status, headers, _) = gw
         .raw(Method::OPTIONS, "/public/v1/snapshot", &[], vec![])
@@ -1082,6 +1093,133 @@ async fn spoofed_client_ip_headers_are_ignored_without_a_configured_header() {
     // no client-IP header is configured: all six share the peer's bucket.
     let spoofed = statuses(gateway(&base, READ, &limit).await, true).await;
     assert_eq!(spoofed, limited);
+    server.abort();
+}
+
+/// A stand-in node that answers every read within the contract and counts
+/// the requests it receives.
+async fn counting_node() -> (String, Arc<AtomicUsize>, tokio::task::JoinHandle<()>) {
+    let count = Arc::new(AtomicUsize::new(0));
+    let counter = count.clone();
+    let answer = move || {
+        let counter = counter.clone();
+        async move {
+            counter.fetch_add(1, Ordering::SeqCst);
+            (
+                S::OK,
+                format!("{{\"corpus_digest\":\"{}\"}}", "ab".repeat(32)),
+            )
+        }
+    };
+    let (base, server) = serve(Router::new().route("/*any", get(answer))).await;
+    (base, count, server)
+}
+
+#[tokio::test]
+async fn the_index_lists_the_routes_without_asking_the_node() {
+    let (base, asked, server) = counting_node().await;
+    let gw = gateway(&base, READ, &EAGER).await;
+    let mut bodies = Vec::new();
+    for path in ["/", "/public/v1", "/public/v1/"] {
+        // `raw` audits the fixed headers on every response.
+        let (status, headers, body) = gw.raw(Method::GET, path, &[], vec![]).await;
+        assert_eq!(status, S::OK, "{path}");
+        assert_eq!(headers["content-type"], "application/json", "{path}");
+        assert!(headers.get("x-cache").is_none(), "{path}");
+        assert_eq!(body, cc_gateway::INDEX.as_bytes(), "{path}");
+        bodies.push(body);
+
+        let (status, headers, body) = gw.raw(Method::HEAD, path, &[], vec![]).await;
+        assert_eq!(status, S::OK, "HEAD {path}");
+        assert_eq!(headers["content-type"], "application/json", "{path}");
+        assert!(headers.get("x-cache").is_none(), "HEAD {path}");
+        assert!(body.is_empty(), "HEAD {path}");
+
+        for m in [Method::POST, Method::PUT, Method::DELETE, Method::PATCH] {
+            let (status, headers, body) = gw.raw(m.clone(), path, &[], vec![]).await;
+            assert_eq!(status, S::METHOD_NOT_ALLOWED, "{m} {path}");
+            assert_eq!(headers["allow"], "GET, HEAD, OPTIONS");
+            let refused: Json = serde_json::from_slice(&body).unwrap();
+            assert_eq!(refused, read_only(), "{m} {path}");
+        }
+        let (status, _, _) = gw.raw(Method::OPTIONS, path, &[], vec![]).await;
+        assert_eq!(status, S::NO_CONTENT, "{path}");
+    }
+
+    let text = String::from_utf8(bodies.remove(0)).unwrap();
+    // `error` leads a refusal; the index is not one, and leads with the service.
+    assert!(text.starts_with("{\"service\":"), "{text}");
+    let index: Json = serde_json::from_str(&text).unwrap();
+    assert_eq!(index["service"], "clockchain public read gateway");
+    assert_eq!(
+        index["docs"],
+        "https://github.com/timepointai/clockchain/blob/main/docs/PUBLIC-ACCESS.md"
+    );
+    assert_eq!(
+        index["openapi"],
+        "https://github.com/timepointai/clockchain/blob/main/docs/reference/openapi.json"
+    );
+    let routes = index["routes"].as_array().unwrap();
+    let listed: Vec<&str> = routes.iter().map(|r| r["path"].as_str().unwrap()).collect();
+    assert_eq!(
+        listed,
+        [
+            "/public/v1/health",
+            "/public/v1/snapshot",
+            "/public/v1/subjects/{subject_id}?as_of=",
+            "/public/v1/revisions/{revision}/prose",
+            "/public/v1/support?from=&to=&as_of=",
+            "/public/v1/receipts/{event}",
+        ]
+    );
+    for r in routes {
+        assert_eq!(r.as_object().unwrap().len(), 2, "{r}");
+        assert!(!r["description"].as_str().unwrap().is_empty(), "{r}");
+    }
+
+    // Near misses are not the index, and the 404 says where the index is.
+    for path in [
+        "/public",
+        "/public/",
+        "/public/v1/index",
+        "/public/v2",
+        "//",
+    ] {
+        let (status, _, body) = gw.raw(Method::GET, path, &[], vec![]).await;
+        let text = String::from_utf8(body).unwrap();
+        assert!(text.starts_with("{\"error\":\"no_such_route\","), "{text}");
+        let refused: Json = serde_json::from_str(&text).unwrap();
+        assert_eq!((status, refused), no_such_route(), "{path}");
+    }
+    // None of it reached the node; the control shows the count is live.
+    assert_eq!(asked.load(Ordering::SeqCst), 0);
+    assert_eq!(gw.get("/public/v1/health").await.0, S::OK);
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+    gw.stop().await;
+    server.abort();
+
+    // The index is served with the node gone.
+    let gone = gateway(&dead_origin().await, READ, &EAGER).await;
+    assert_eq!(gone.get("/public/v1").await, (S::OK, index));
+    gone.stop().await;
+}
+
+#[tokio::test]
+async fn the_index_spends_the_rate_limit_like_any_route() {
+    let (base, asked, server) = counting_node().await;
+    let gw = gateway(&base, READ, &[("CC_GATEWAY_RATE_PER_MINUTE", "3")]).await;
+    for path in ["/", "/public/v1", "/public/v1/"] {
+        assert_eq!(gw.get(path).await.0, S::OK, "{path}");
+    }
+    for path in ["/", "/public/v1", "/public/v1/health"] {
+        let (status, headers, body) = gw.raw(Method::GET, path, &[], vec![]).await;
+        assert_eq!(status, S::TOO_MANY_REQUESTS, "{path}");
+        assert_eq!(headers["retry-after"], "20", "{path}");
+        // The 429 body is unchanged: no detail.
+        assert_eq!(body, b"{\"error\":\"rate_limited\"}", "{path}");
+    }
+    assert_eq!(asked.load(Ordering::SeqCst), 0);
+    gw.stop().await;
     server.abort();
 }
 

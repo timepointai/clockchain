@@ -23,6 +23,72 @@
     }
   ],
   "paths": {
+    "/": {
+      "get": {
+        "operationId": "publicRootIndex",
+        "tags": [
+          "public"
+        ],
+        "summary": "Index of the public routes",
+        "description": "The same body as GET /public/v1. Answered by the gateway itself: a fixed document, no node call, no x-cache. Also answers HEAD.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK (static)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Index"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        },
+        "servers": [
+          {
+            "url": "https://clockchain.timepointai.com",
+            "description": "Public read gateway (cc-gateway); also https://timepoint-clockchain-gateway.fly.dev"
+          }
+        ],
+        "security": []
+      }
+    },
+    "/public/v1": {
+      "get": {
+        "operationId": "publicIndex",
+        "tags": [
+          "public"
+        ],
+        "summary": "Index of the public routes",
+        "description": "Lists the six read routes with a path template and one line each, plus links to the contract prose and this document. Answered by the gateway itself: a fixed document, no node call, no x-cache. `/public/v1/` answers the same. Also answers HEAD.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK (static)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Index"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        },
+        "servers": [
+          {
+            "url": "https://clockchain.timepointai.com",
+            "description": "Public read gateway (cc-gateway); also https://timepoint-clockchain-gateway.fly.dev"
+          }
+        ],
+        "security": []
+      }
+    },
     "/public/v1/health": {
       "get": {
         "operationId": "publicHealth",
@@ -1384,6 +1450,51 @@
           },
           "detail": {
             "type": "string"
+          }
+        }
+      },
+      "Index": {
+        "type": "object",
+        "required": [
+          "service",
+          "routes",
+          "docs",
+          "openapi"
+        ],
+        "properties": {
+          "service": {
+            "const": "clockchain public read gateway"
+          },
+          "routes": {
+            "type": "array",
+            "description": "The six read routes under /public/v1.",
+            "items": {
+              "type": "object",
+              "required": [
+                "path",
+                "description"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "Path template, with its query parameters named.",
+                  "examples": [
+                    "/public/v1/subjects/{subject_id}?as_of="
+                  ]
+                },
+                "description": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "docs": {
+            "type": "string",
+            "format": "uri"
+          },
+          "openapi": {
+            "type": "string",
+            "format": "uri"
           }
         }
       },
