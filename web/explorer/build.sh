@@ -45,5 +45,10 @@ if [ "$fixture" = 1 ]; then
   mkdir -p "$dist/fixtures"
   cp -R "$here/fixtures/synthetic" "$dist/fixtures/"
 fi
-( cd "$dist" && sha256sum cc_wasm_verify.wasm taxonomy-v2.1.json )
+# Stock macOS has no sha256sum; shasum prints the same lines.
+if command -v sha256sum >/dev/null 2>&1; then
+  ( cd "$dist" && sha256sum cc_wasm_verify.wasm taxonomy-v2.1.json )
+else
+  ( cd "$dist" && shasum -a 256 cc_wasm_verify.wasm taxonomy-v2.1.json )
+fi
 echo "explorer assembled in $dist"

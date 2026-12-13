@@ -151,6 +151,32 @@ test('a page claims prose only when every read is bound and verified', async () 
   assert.deepEqual(m.pageChecks(ok, { ...base, proseRead: null }), { ok: true, claim: false, problems: [] });
 });
 
+test('a refused read is shown with its code and, for a known code, a plain hint', () => {
+  const refused = (error, extra = {}) => m.refusalText({ status: 400, json: { error }, ...extra });
+  // Every hint keeps the served code and the original sentence in front.
+  for (const code of ['invalid_as_of', 'invalid_subject_id', 'invalid_support_query', 'invalid_query', 'no_such_route', 'revision_unknown', 'node_unavailable', 'bad_gateway', 'not_recorded', 'rate_limited']) {
+    const t = refused(code);
+    assert.ok(t.startsWith(`The read was refused: ${code}. `), code);
+    assert.ok(t.length > `The read was refused: ${code}. `.length, code);
+  }
+  assert.match(refused('invalid_as_of'), /64 lowercase hex characters.*YYYY-MM-DD/);
+  assert.match(refused('node_unavailable'), /ledger node is unreachable.*try again/);
+  assert.match(refused('no_such_route'), /\/public\/v1/);
+  // Retry-After is used only when it is whole seconds.
+  assert.match(refused('rate_limited', { retryAfter: '7' }), /Wait 7 seconds, then try again\.$/);
+  assert.match(refused('rate_limited', { retryAfter: '1' }), /Wait 1 second, then try again\.$/);
+  for (const retryAfter of [null, undefined, '', '-1', '1.5', 'Wed, 21 Oct 2026 07:28:00 GMT', '<b>9</b>']) {
+    assert.match(refused('rate_limited', { retryAfter }), /Wait a minute, then try again\.$/, String(retryAfter));
+  }
+  // An unknown subject is a 404 that carries a read, not an error code.
+  assert.match(m.refusalText({ status: 404, json: { visibility: 'subject_unknown' } }), /subject_unknown\. No subject has this id/);
+  // Unknown codes, inherited property names and bodies without a code keep the bare text.
+  assert.equal(refused('surprise'), 'The read was refused: surprise.');
+  assert.equal(refused('constructor'), 'The read was refused: constructor.');
+  assert.equal(m.refusalText({ status: 502, json: null }), 'The read was refused: HTTP 502.');
+  assert.equal(m.refusalText({ status: 500, json: { error: { nested: 1 } } }), 'The read was refused: HTTP 500.');
+});
+
 test('views drawn from the served snapshot are labelled by its verification state', () => {
   assert.equal(m.snapshotStatus(null).state, 'not_verified');
   assert.match(m.snapshotStatus(null).text, /^Not verified yet/);

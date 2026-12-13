@@ -1,5 +1,41 @@
 # Clockchain v1 public clients
 
+## Try it with curl
+
+The public origin is `https://clockchain.timepointai.com`. No key is needed.
+
+```sh
+curl -s https://clockchain.timepointai.com/public/v1/health
+curl -s https://clockchain.timepointai.com/public/v1/snapshot
+curl -s "https://clockchain.timepointai.com/public/v1/subjects/95f7fe1657244266479c74a54779f953972d92f2b6d5712383a9ad87a75185b6?as_of=7fffffffffffffffffffffffffffffffffffffffc5928dc00000000000000000"
+```
+
+The third line reads one subject as of one time. Both values come from the
+snapshot:
+
+- **Subject id.** `subjects[0].subject` in the snapshot is an array of 32 byte
+  values. Write each byte as two lowercase hex digits to get the 64-character
+  id.
+- **`as_of`.** `revisions[0].asserted_time.coordinate` is a time coordinate in
+  the same array form; convert it the same way. The one above is 1968-12-09.
+  Leave `?as_of=...` off to get the current reading.
+
+This prints the first subject id of the snapshot as hex:
+
+```sh
+curl -s https://clockchain.timepointai.com/public/v1/snapshot \
+  | python3 -c 'import json,sys; print(bytes(json.load(sys.stdin)["subjects"][0]["subject"]).hex())'
+```
+
+`as_of` is never a date string: `?as_of=1968-12-09` answers
+`400 {"error":"invalid_as_of"}`. To turn a date into a coordinate, use
+`coordinate_from_date` (Python) or `coordinateFromDate` (TypeScript); see
+[Formats](#formats). Every refusal code is listed under "Error codes" in
+[docs/PUBLIC-ACCESS.md](../docs/PUBLIC-ACCESS.md#error-codes). The limit is 60
+requests a minute for each client address.
+
+## Clients
+
 Typed clients for the G5 public read API, `/public/v1`
 ([STAGE-G.md](../docs/design/STAGE-G.md), G5). That API is unauthenticated,
 GET-only, and its JSON equals the node's v1 read routes minus `instance`.
@@ -98,15 +134,30 @@ from the environment. `response_headers` maps lowercase names to values; only
 `retry-after` is read. Both share the sans-IO calls
 (`subject_call`, `parse`, and the rest).
 
-```python
-from clockchain_public import PublicClient, coordinate_from_date
+This example reads the first subject of the snapshot as of 2000-01-01 and
+prints its claim. Run it from `clients/python`; nothing needs installing.
 
-c = PublicClient("https://public.example.invalid")
-h = c.health()
-s = c.subject(SUBJECT_HEX, as_of=coordinate_from_date(1969, 12, 31))
-if s.known and s.revision:
-    print(c.prose(s.revision.id).prose)
+```python
+from clockchain_public import (
+    PublicApiError, PublicClient, coordinate_from_date, summarize_subjects,
+)
+
+c = PublicClient("https://clockchain.timepointai.com")
+try:
+    first = summarize_subjects(c.snapshot())[0]
+    read = c.subject(first.subject, as_of=coordinate_from_date(2000, 1, 1))
+    print(first.key.value, read.state, read.visibility)
+    if read.revision:
+        print(c.prose(read.revision.id).prose)
+except PublicApiError as e:
+    print(e.status, e.error, e.retry_after)
 ```
+
+`PublicApiError` is a refusal the API sent, such as `429 rate_limited`;
+`retry_after` is the seconds to wait, or `None`. A response that does not
+match the contract raises `ProtocolError`. Both are `ClientError`.
+
+The tests:
 
 ```sh
 python3 -m unittest discover -s clients/python/tests -t clients/python
@@ -120,11 +171,31 @@ runs in a browser, where `fetch` uses `redirect: "manual"` and
 `credentials: "omit"`. Its methods are async. Ids and hashes are always
 strings, never numbers.
 
+The same example. Save it as a `.ts` file in `clients/typescript` and run it
+with `node <file>.ts`; nothing needs installing.
+
 ```ts
-import { PublicClient } from "./src/index.ts";
-const c = new PublicClient("https://public.example.invalid");
-const read = await c.subject(subjectHex);
+import {
+  PublicApiError, PublicClient, coordinateFromDate, summarizeSubjects,
+} from "./src/index.ts";
+
+const c = new PublicClient("https://clockchain.timepointai.com");
+try {
+  const [first] = summarizeSubjects(await c.snapshot());
+  const read = await c.subject(first.subject, coordinateFromDate(2000, 1, 1));
+  console.log(first.key.value, read.state, read.visibility);
+  if (read.revision) console.log((await c.prose(read.revision.id)).prose);
+} catch (e) {
+  if (e instanceof PublicApiError) console.log(e.status, e.error, e.retryAfter);
+  else throw e;
+}
 ```
+
+`PublicApiError` carries `status`, `error` and `retryAfter` (seconds, or
+null). `ProtocolError` is a response that does not match the contract. Both
+extend `ClientError`.
+
+The tests:
 
 ```sh
 cd clients/typescript && npm ci && npm run typecheck && npm test
@@ -159,7 +230,7 @@ python3 clients/fixtures/record.py --check       # CI: fail on any drift
 python3 clients/fixtures/record.py --node-only   # node minus instance, no gateway
 ```
 
-`--check` ignores three values that vary between runs:
+`--check` ignores four things that vary between runs:
 
 - `/health`'s `build`;
 - `_meta.json`'s `source`;

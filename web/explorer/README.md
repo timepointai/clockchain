@@ -100,8 +100,18 @@ synthetic fixture without a gateway; it answers only recorded reads.
 [deploy/explorer/](../../deploy/explorer/README.md) is a Fly app template that
 serves `dist/` this way: unprivileged nginx with the `.wasm` type, the
 security headers and a health route. Deploying it is an owner step.
-Published URL: `https://timepoint-clockchain-explorer.fly.dev` (status in
-[docs/PUBLIC-ACCESS.md](../../docs/PUBLIC-ACCESS.md)).
+
+The hosted explorer is not currently running. Its address was
+`https://timepoint-clockchain-explorer.fly.dev`; that app is suspended. Run
+the explorer locally instead: build `dist/` against the public gateway and
+serve it as static files.
+
+```sh
+web/explorer/build.sh --api-base https://clockchain.timepointai.com/public/v1
+```
+
+The gateway itself is described in
+[docs/PUBLIC-ACCESS.md](../../docs/PUBLIC-ACCESS.md).
 
 ## Tests
 

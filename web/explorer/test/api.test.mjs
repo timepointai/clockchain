@@ -52,3 +52,19 @@ test('gateway mode builds the /public/v1 contract URLs', async () => {
   assert.equal((await api.export()).status, 404);
   assert.equal(seen.length, 7);
 });
+
+test('a refusal keeps its Retry-After header for the page to show', async () => {
+  const limited = async () => ({
+    ok: false,
+    status: 429,
+    headers: new Headers({ 'Retry-After': '3' }),
+    text: async () => '{"error":"rate_limited"}',
+  });
+  const r = await client({ fetchImpl: limited }).snapshot();
+  assert.deepEqual([r.status, r.json, r.retryAfter], [429, { error: 'rate_limited' }, '3']);
+  // No header, or a response object without headers: null, never a guess.
+  const plain = async () => ({ ok: true, status: 200, headers: new Headers(), text: async () => '{}' });
+  assert.equal((await client({ fetchImpl: plain }).health()).retryAfter, null);
+  const bare = async () => ({ ok: true, status: 200, text: async () => '{}' });
+  assert.equal((await client({ fetchImpl: bare }).health()).retryAfter, null);
+});

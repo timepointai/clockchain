@@ -39,8 +39,7 @@ function section(title, ...body) {
   return h('section', {}, h('h2', {}, title), ...body);
 }
 function refusal(r) {
-  const why = r.json?.error ?? `HTTP ${r.status}`;
-  return h('p', { class: 'error' }, `The read was refused: ${why}.`);
+  return h('p', { class: 'error' }, m.refusalText(r));
 }
 
 // Cross-check the reads this page is about to display against the served
@@ -70,7 +69,9 @@ function readStatus(report) {
 async function load(force = false) {
   if (!force && state.snapshot) return;
   const [health, snapshot] = await Promise.all([api.health(), api.snapshot()]);
-  if (!health.ok || !snapshot.ok) throw new Error(`health ${health.status}, snapshot ${snapshot.status}`);
+  if (!health.ok || !snapshot.ok) {
+    throw new Error(`health ${health.status}, snapshot ${snapshot.status}. ${m.refusalText(health.ok ? snapshot : health)}`);
+  }
   state.health = health;
   state.snapshot = snapshot;
   state.lastReport = null;
