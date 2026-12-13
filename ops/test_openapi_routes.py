@@ -23,8 +23,10 @@ def mounted(source: Path, start: str) -> set[tuple[str, str]]:
     text = source.read_text()
     body = text[text.index(start):]
     body = body[: body.index("\n}\n")]
+    # A trailing-slash alias of a mounted path (the gateway index answers
+    # `/public/v1/` as it answers `/public/v1`) is the same documented route.
     return {
-        (method, re.sub(r":(\w+)", r"{\1}", path))
+        (method, re.sub(r":(\w+)", r"{\1}", path.rstrip("/") or "/"))
         for path, method in ROUTE.findall(body)
     }
 
@@ -42,7 +44,10 @@ def documented(tag: str) -> set[tuple[str, str]]:
 class OpenApiMatchesRouters(unittest.TestCase):
     def test_gateway(self):
         routes = mounted(GATEWAY, "pub fn router(")
-        self.assertEqual(len(routes), 6)
+        # Six read routes, and the index at `/` and `/public/v1`.
+        self.assertEqual(len(routes), 8)
+        self.assertIn(("get", "/"), routes)
+        self.assertIn(("get", "/public/v1"), routes)
         self.assertEqual(routes, documented("public"))
 
     def test_node_v1(self):

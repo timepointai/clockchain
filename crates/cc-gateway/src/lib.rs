@@ -4,9 +4,11 @@
 //!
 //! # What it does
 //!
-//! Each public route maps to exactly one node read route. The gateway calls
-//! the node with its own server-side read key, removes the top-level
-//! `instance` field, and returns the node's status and JSON. Nothing a client
+//! Each public read route maps to exactly one node read route. The gateway
+//! calls the node with its own server-side read key, removes the top-level
+//! `instance` field, and returns the node's status and JSON. The index (`/`
+//! and `/public/v1`) is the one route the gateway answers itself: a fixed
+//! list of the read routes, with no node call. Nothing a client
 //! sends is forwarded except the path parameter and the query string: no
 //! client header, cookie or credential reaches the node, and the node's
 //! headers do not reach the client.
@@ -79,6 +81,21 @@ pub const RESPONSE_HEADERS: [(&str, &str); 7] = [
     ("x-robots-tag", "noindex, nofollow"),
     ("access-control-expose-headers", "retry-after, x-cache"),
 ];
+
+/// The index body, served at `/` and `/public/v1`: the six read routes, each
+/// with its path template and one line on what it returns. Static, so the
+/// index costs the node nothing.
+pub const INDEX: &str = concat!(
+    r#"{"service":"clockchain public read gateway","routes":["#,
+    r#"{"path":"/public/v1/health","description":"Ledger identity, build and posture."},"#,
+    r#"{"path":"/public/v1/snapshot","description":"The full committed corpus."},"#,
+    r#"{"path":"/public/v1/subjects/{subject_id}?as_of=","description":"One subject, optionally as of an earlier coordinate."},"#,
+    r#"{"path":"/public/v1/revisions/{revision}/prose","description":"The prose body of one revision."},"#,
+    r#"{"path":"/public/v1/support?from=&to=&as_of=","description":"Recorded support between two subjects."},"#,
+    r#"{"path":"/public/v1/receipts/{event}","description":"Node receipts for one event."}"#,
+    r#"],"docs":"https://github.com/timepointai/clockchain/blob/main/docs/PUBLIC-ACCESS.md","#,
+    r#""openapi":"https://github.com/timepointai/clockchain/blob/main/docs/reference/openapi.json"}"#,
+);
 
 /// Statuses the node answers a read with that the contract passes through.
 /// Everything else from the node is a gateway failure.
@@ -175,6 +192,10 @@ impl Gateway {
 /// the peer address; without it every client shares one bucket.
 pub fn router(gateway: Gateway) -> Router {
     Router::new()
+        .route("/", get(index))
+        .route("/public/v1", get(index))
+        // The same index; the router treats the trailing slash as another path.
+        .route("/public/v1/", get(index))
         .route("/public/v1/health", get(health))
         .route("/public/v1/snapshot", get(snapshot))
         .route("/public/v1/subjects/:subject_id", get(subject))
@@ -193,6 +214,14 @@ pub fn router(gateway: Gateway) -> Router {
 
 fn refusal(status: StatusCode, error: &str) -> Response {
     json_response(status, format!("{{\"error\":\"{error}\"}}").into(), None)
+}
+
+/// A refusal that also says what to do next. Only the two refusals a person
+/// exploring by hand meets (an unknown path, a write) carry a `detail`; it is
+/// fixed text that needs no JSON escaping.
+fn refusal_with(status: StatusCode, error: &str, detail: &str) -> Response {
+    let body = format!("{{\"error\":\"{error}\",\"detail\":\"{detail}\"}}");
+    json_response(status, body.into(), None)
 }
 
 fn json_response(status: StatusCode, body: Bytes, cache: Option<&'static str>) -> Response {
@@ -259,7 +288,11 @@ async fn read_only(req: Request, next: Next) -> Response {
         )
             .into_response(),
         _ => {
-            let mut r = refusal(StatusCode::METHOD_NOT_ALLOWED, "read_only");
+            let mut r = refusal_with(
+                StatusCode::METHOD_NOT_ALLOWED,
+                "read_only",
+                "This gateway is read-only. Use GET or HEAD.",
+            );
             r.headers_mut().insert(
                 header::ALLOW,
                 HeaderValue::from_static("GET, HEAD, OPTIONS"),
@@ -270,7 +303,16 @@ async fn read_only(req: Request, next: Next) -> Response {
 }
 
 async fn not_found() -> Response {
-    refusal(StatusCode::NOT_FOUND, "no_such_route")
+    refusal_with(
+        StatusCode::NOT_FOUND,
+        "no_such_route",
+        "No such route. GET /public/v1 lists the routes.",
+    )
+}
+
+/// The index: answered here, never by the node.
+async fn index() -> Response {
+    json_response(StatusCode::OK, Bytes::from_static(INDEX.as_bytes()), None)
 }
 
 /// A path parameter is forwarded only if it is plain ASCII alphanumerics of a
@@ -543,6 +585,19 @@ mod tests {
         for bad in [&b"[]"[..], b"\"x\"", b"not json", b"{\"a\":1"] {
             assert!(strip(bad).is_none(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn the_index_is_json_that_lists_the_six_read_routes() {
+        let doc: serde_json::Value = serde_json::from_str(INDEX).unwrap();
+        let routes = doc["routes"].as_array().unwrap();
+        assert_eq!(routes.len(), 6);
+        for r in routes {
+            assert!(r["path"].as_str().unwrap().starts_with("/public/v1/"));
+            assert!(!r["description"].as_str().unwrap().is_empty());
+        }
+        assert!(doc["docs"].as_str().unwrap().ends_with("PUBLIC-ACCESS.md"));
+        assert!(doc["openapi"].as_str().unwrap().ends_with("openapi.json"));
     }
 
     #[test]
