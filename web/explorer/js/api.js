@@ -1,4 +1,5 @@
-// The /public/v1 client. Every call returns `{status, ok, text, json}`. The
+// The /public/v1 client. Every call returns `{status, ok, text, json,
+// retryAfter}` (`retryAfter` is the Retry-After header or null). The
 // response text is kept and handed to the verifier as served, so the values it
 // checks are the values the page displays (it compares JSON values, not bytes).
 //
@@ -16,7 +17,8 @@ export function client({ base = '/public/v1', fixture = null, fetchImpl = global
     } catch {
       json = null;
     }
-    return { status: r.status, ok: r.ok, text, json };
+    // The gateway exposes Retry-After to other origins; it comes with a 429.
+    return { status: r.status, ok: r.ok, text, json, retryAfter: r.headers?.get('retry-after') ?? null };
   };
   const notRecorded = () => ({ status: 404, ok: false, text: '{"error":"not_recorded"}', json: { error: 'not_recorded' } });
   const q = (params) => {

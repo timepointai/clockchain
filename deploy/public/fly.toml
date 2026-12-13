@@ -27,9 +27,7 @@ primary_region = "sjc"
   CC_GATEWAY_RATE_PER_MINUTE = "60"
   CC_GATEWAY_FRESHNESS_MS = "1000"
   PORT = "8080"
-  # Kept for parity with the node. The gateway's subscriber is built without
-  # tracing-subscriber's `env-filter` feature, so the level is INFO either way.
-  RUST_LOG = "info"
+  # The gateway's log level is fixed at INFO; it does not read RUST_LOG.
   # CC_GATEWAY_READ_KEY is a Fly secret only. Never put it in this file.
 
 [http_service]

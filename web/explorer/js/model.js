@@ -246,6 +246,39 @@ export function snapshotStatus(report) {
   }
 }
 
+// Plain hints for the refusals a reader can meet. The codes are the ones in
+// docs/PUBLIC-ACCESS.md, "Error codes"; `not_recorded` is this page's own
+// fixture-mode refusal. A code that is not listed here gets no hint.
+const REFUSAL_HINTS = {
+  invalid_as_of: 'An as_of value must be a coordinate: exactly 64 lowercase hex characters. Enter a date as YYYY, YYYY-MM or YYYY-MM-DD in the “Read as of” box and the page converts it.',
+  invalid_subject_id: 'A subject id is exactly 64 lowercase hex characters. Pick a subject from the Subjects list.',
+  invalid_support_query: 'A support query needs a “from” and a “to” subject, each exactly 64 lowercase hex characters.',
+  invalid_query: 'The request carried a query parameter this route does not accept, or carried one twice. Open the page again from the Subjects list.',
+  no_such_route: 'The address this page reads from is not a public read route. Check that the API base ends in /public/v1.',
+  revision_unknown: 'No revision has this id in the current corpus. Reload the page to read the current snapshot.',
+  node_unavailable: 'The ledger node is unreachable right now. Nothing is wrong with the request; try again shortly.',
+  bad_gateway: 'The gateway could not use the ledger node’s answer. Nothing is wrong with the request; try again shortly.',
+  not_recorded: 'The synthetic fixture holds only the reads that were recorded, and this is not one of them.',
+};
+
+// The text shown for a refused read `{status, json, retryAfter}`: the code as
+// served, then a hint when the code is a known one. `retryAfter` is the
+// response's Retry-After header, used only when it is whole seconds.
+export function refusalText(read) {
+  if (read?.json?.visibility === 'subject_unknown') {
+    return 'The read was refused: subject_unknown. No subject has this id in the current corpus. Pick a subject from the Subjects list.';
+  }
+  const error = read?.json?.error;
+  const why = typeof error === 'string' ? error : `HTTP ${read?.status}`;
+  const base = `The read was refused: ${why}.`;
+  if (why === 'rate_limited') {
+    const s = /^[0-9]{1,6}$/.test(read.retryAfter ?? '') ? Number(read.retryAfter) : null;
+    const wait = s === null ? 'Wait a minute' : `Wait ${s} second${s === 1 ? '' : 's'}`;
+    return `${base} This address has sent too many requests. ${wait}, then try again.`;
+  }
+  return Object.hasOwn(REFUSAL_HINTS, why) ? `${base} ${REFUSAL_HINTS[why]}` : base;
+}
+
 export function edgeView(e, ix) {
   const label = (s) => ix.subjects.find((x) => x.id === hex(s))?.label ?? short(s);
   // Every committed edge reading has at least one head's pins; refuse rather

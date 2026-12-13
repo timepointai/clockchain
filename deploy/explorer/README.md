@@ -28,7 +28,7 @@ time to the gateway origin, so the image is built for exactly one gateway:
 
 ```sh
 cargo fetch --locked      # once, if the crates are not cached yet
-web/explorer/build.sh --api-base https://timepoint-clockchain-gateway.fly.dev/public/v1
+web/explorer/build.sh --api-base https://clockchain.timepointai.com/public/v1
 ```
 
 `build.sh` prints the sha256 of `cc_wasm_verify.wasm` and `taxonomy-v2.1.json`;

@@ -9,9 +9,10 @@ app template is [deploy/public/](../deploy/public/README.md).
 **Enabled 2026-10-08 (UTC); IPv4 added and host published 2026-10-09.** Under
 the owner decisions recorded in [HOLD.md](../HOLD.md) ("Owner decisions —
 2026-10-08" and "2026-10-09"), one gateway machine was deployed from the
-released `main` and given a public IPv6, then a shared IPv4 (no custom domain).
-The public origin is `https://timepoint-clockchain-gateway.fly.dev` and the contract
-lives under `/public/v1`. It shares the node's current read key, imported as the gateway app's
+released `main` and given a public IPv6, then a shared IPv4 (no custom domain at
+that time). The public origin is `https://clockchain.timepointai.com` and the contract
+lives under `/public/v1`; the gateway's first host,
+`https://timepoint-clockchain-gateway.fly.dev`, still answers as an alias. It shares the node's current read key, imported as the gateway app's
 secret. The node stays on private ingress. The verify block below passed at
 enablement and again over both IP families on 2026-10-09. The disable
 commands are in "Disable". Since 2026-10-12 the static explorer is served at
@@ -327,7 +328,8 @@ one corpus digest, the most recently observed one.
   `curl -4` and `curl -6` after any change.
 - **Region, rate, freshness, VM size and concurrency** in
   [deploy/public/fly.toml](../deploy/public/fly.toml).
-- **A custom domain**, out of scope here.
+- **A custom domain.** Decided: `clockchain.timepointai.com` has pointed at the
+  gateway since 2026-10-14 (see [Status](#status)).
 
 ## Enable (owner, from the workstation)
 
@@ -370,10 +372,60 @@ it. The **one command** that opens public ingress:
 fly ips allocate-v6 --app <public-app>
 ```
 
+## Error codes
+
+A refusal is a JSON object `{"error":"<code>"}` with the status below. Read
+the code, not the status: several codes share a status.
+
+Refusals caused by the request. Fix the request before sending it again.
+
+| Status | Code | Cause | Fix |
+| --- | --- | --- | --- |
+| 400 | `invalid_query` | A query parameter the route does not accept, a misspelled one, or one sent twice. `revisions/{rev}/prose` and `receipts/{event}` accept none. | Send only the parameters the route lists: `as_of` on `subjects`; `from`, `to`, `as_of` on `support`; `fold_version`, `fold_manifest` on `snapshot`. |
+| 400 | `invalid_subject_id` | The subject id in the path is not exactly 64 lowercase hex characters. | Take the id from a snapshot's `subjects` and write it as hex (see below). |
+| 400 | `invalid_as_of` | `as_of` is present but is not exactly 64 lowercase hex characters. A date such as `1968-12-09` is refused. | Send a coordinate (see below), or leave `as_of` out for the current reading. |
+| 400 | `invalid_revision_id` | The revision id in the path is not exactly 64 lowercase hex characters. | Take the id from a subject read's `revision.id` or a snapshot's `revisions`. |
+| 400 | `invalid_event_id` | The event id in the path is not exactly 64 lowercase hex characters. | Take the id from a snapshot row's `event`. |
+| 400 | `invalid_support_query` | `from` or `to` is missing, or is not exactly 64 lowercase hex characters. | Send both, each a subject id. |
+| 400 | `invalid_fold_request` | Only one of `fold_version` and `fold_manifest` was sent; or `fold_version` is not a plain decimal from 0 to 65535 (no sign, no leading zero); or `fold_manifest` is not 64 lowercase hex characters. | Send both or neither. Copy both from `health`'s `fold_version`. |
+| 409 | `unsupported_fold_version` | Both fold parameters are well formed, but they do not name the fold this node runs. | Leave both out, or use the values `health` reports. |
+| 404 | `revision_unknown` | The id is well formed, but the current corpus has no such revision. | Read the snapshot again and use an id it lists. |
+| 404 | `no_receipt` | The node holds no receipt for this event. A node without a receipt key issues none. | Nothing to fix. The event has no receipt on this node. |
+| 404 | none: a full read with `"visibility":"subject_unknown"` | The subject id is well formed, but the current corpus has no such subject. The body is a complete subject read with no `error` key. | Take the id from a snapshot's `subjects`. |
+| 404 | `no_such_route` | The path is not one of the six routes in [Contract](#contract-publicv1). | Check the path and its `/public/v1` prefix. |
+| 405 | `read_only` | A method other than `GET`, `HEAD` or `OPTIONS`. The answer carries `Allow: GET, HEAD, OPTIONS`. | Use `GET`. |
+
+Refusals not caused by the request. The same request can succeed later.
+
+| Status | Code | Cause | Fix |
+| --- | --- | --- | --- |
+| 429 | `rate_limited` | This client address is over the limit (60 requests a minute by default), or the gateway's client table is full. | Wait the number of seconds in the `Retry-After` header, then send the request again. |
+| 503 | `node_unavailable` | The gateway could not reach the node, the node timed out, or the node answered 503 (for example, too many reads at once). | Wait a few seconds and send the request again. |
+| 502 | `bad_gateway` | The node answered outside the contract: an unexpected status, a body that is not a JSON object, or a body over the size cap. | Send the request again later. If it keeps failing, the fault is on the server side. |
+
+A `200` subject read whose `visibility` is not `visible` is an answer, not a
+refusal. Its `revision` is `null`.
+
+**Ids.** Every id in a path or query is 64 lowercase hex characters. A
+snapshot lists ids as arrays of 32 byte values; write each byte as two hex
+digits. The clients' `summarize_subjects` (Python) and `summarizeSubjects`
+(TypeScript) do this for a snapshot's subjects.
+
+**`as_of`.** An `as_of` value is a time coordinate: 32 bytes, written as
+exactly 64 lowercase hex characters. It is not a date string and not a Unix
+time. Example: `7fffffffffffffffffffffffffffffffffffffff45f44a400000000000000000`
+is 1901-02-03 at 00:00:00 UTC (from
+[clients/fixtures/v1/_meta.json](../clients/fixtures/v1/_meta.json)). To
+convert a date, call `coordinate_from_date(1901, 2, 3)` in the Python client
+or `coordinateFromDate(1901, 2, 3)` in the TypeScript client. The encoding is
+given under "Formats" in [clients/README.md](../clients/README.md#formats). A
+revision's `asserted_time.coordinate` in a snapshot is the same value as a byte
+array.
+
 ## Verify
 
 ```sh
-PUBLIC_BASE=https://timepoint-clockchain-gateway.fly.dev   # the published gateway origin
+PUBLIC_BASE=https://clockchain.timepointai.com   # the public origin
 curl -fsS "$PUBLIC_BASE/public/v1/health" | jq 'has("instance")'      # false
 curl -sSi "$PUBLIC_BASE/public/v1/snapshot" | grep -i '^x-cache'         # miss
 curl -sSi "$PUBLIC_BASE/public/v1/snapshot" | grep -i '^x-cache'         # hit, same digest
