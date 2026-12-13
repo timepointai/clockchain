@@ -369,8 +369,15 @@ async fn old_migrator_refuses_new_schema_but_server_reads_it() {
         .env("DATABASE_URL", url.as_str())
         .output()
         .unwrap();
-    assert_eq!(failed.status.code(), Some(101));
-    assert!(String::from_utf8_lossy(&failed.stderr).contains("VersionMissing"));
+    // A reported failure with exit 1, not a panic (101). The text is sqlx's
+    // `MigrateError::VersionMissing`.
+    assert_eq!(failed.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&failed.stderr);
+    assert!(
+        stderr.contains("was previously applied but is missing"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("panicked"), "{stderr}");
 
     let (base, server) = serve(pool.clone(), Posture::Live).await;
     let node = Node {

@@ -3,6 +3,11 @@ use clap::{Parser, Subcommand};
 use serde_json::{json, Value};
 use sqlx::Row;
 #[derive(Parser)]
+#[command(
+    name = "cc-publisher",
+    version,
+    about = "Stage, approve and publish reviewed candidates to the Clockchain ledger."
+)]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -14,16 +19,19 @@ enum Cmd {
         #[arg(long)]
         path: String,
     },
+    /// Store a generation brief (a JSON file) under an id and print its digest.
     BriefStage {
         #[arg(long)]
         id: String,
         #[arg(long)]
         path: String,
     },
+    /// Print a stored brief, its digest and whether that digest is approved.
     BriefShow {
         #[arg(long)]
         id: String,
     },
+    /// Validate a candidate (a JSON file) and store it under an id, bound to a brief.
     CandidateStage {
         #[arg(long)]
         id: String,
@@ -32,6 +40,7 @@ enum Cmd {
         #[arg(long)]
         path: String,
     },
+    /// Record a named reviewer's approval of a stored brief at an exact digest.
     ApproveBrief {
         #[arg(long)]
         id: String,
@@ -40,6 +49,7 @@ enum Cmd {
         #[arg(long)]
         reviewer: String,
     },
+    /// Record a named reviewer's approval of a stored candidate at an exact digest.
     ApproveCandidate {
         #[arg(long)]
         id: String,
@@ -48,24 +58,29 @@ enum Cmd {
         #[arg(long)]
         reviewer: String,
     },
+    /// Sign and write an approved candidate to the ledger at an exact digest (needs MIGRATOR_SECRET_KEY).
     Publish {
         #[arg(long)]
         id: String,
         #[arg(long)]
         digest: String,
     },
+    /// Print the publication receipt recorded for a candidate.
     Receipt {
         #[arg(long)]
         id: String,
     },
+    /// Set the publication pause flag, recording a reason.
     Pause {
         #[arg(long)]
         reason: String,
     },
+    /// Clear the publication pause flag, recording a reason.
     Resume {
         #[arg(long)]
         reason: String,
     },
+    /// Print the publication pause flag and its recorded reason.
     Status,
     /// v1 signing and submission over HTTP; never touches a database.
     #[command(subcommand)]
@@ -139,7 +154,7 @@ async fn main() -> Result<()> {
             )?;
             let seed: [u8; 32] = match raw.try_into() {
                 Ok(s) => s,
-                Err(_) => bail!("signing seed must be32 bytes"),
+                Err(_) => bail!("signing seed must be 32 bytes"),
             };
             cc_publisher::publish(
                 &pool,
