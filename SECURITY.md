@@ -46,7 +46,7 @@ bound rule identity of a v1 store.
 ## Network and request boundaries
 
 The node app and its database use private Flycast ingress and have no public IP
-allocations. Only the read-only public gateway app has public IPs. Recheck allocations and machine services before releases:
+allocations. Of the node, database and gateway apps, only the read-only public gateway has public IPs. Recheck allocations and machine services before releases:
 adding a public IP can expose configured services. Other peers on the same Fly
 private network can still reach them. See [Flycast](https://fly.io/docs/networking/flycast/).
 

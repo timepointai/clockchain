@@ -23,15 +23,16 @@ an assertion. See the [historical evidence standard](docs/evaluation/design-boun
 
 Clockchain is the record layer of the Timepoint system: the place where
 historical claims are kept with their evidence and a signature. It is a leaf
-service. Other Timepoint services read from it; it calls none of them. Readers
+service: it calls no other Timepoint service. Readers
 use a public, read-only gateway or the typed clients in `clients/`. The shared
 vocabulary comes from Timepoint Telemetry (TT), which is upstream and defines
 the ontology and hash rules; the pinned copy is in `vendor/tt/`.
 
 Some older Timepoint services were written for the retired Python Clockchain
 API, which v1 does not serve. Timepoint Beta, the simulation engine, does not
-call Clockchain at all. [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) records
-each consumer and its migration path, and
+call Clockchain at all. The three services that read from it (the MCP server,
+the API gateway and the web app) were stopped on 2026-12-13;
+[docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) is the historical audit of them.
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) shows where Clockchain sits.
 
 ## Status
@@ -42,7 +43,7 @@ read-only public gateway serves the corpus at
 `https://clockchain.timepointai.com/public/v1`. The static
 [explorer](web/explorer/README.md) in `web/explorer` reads the gateway and
 verifies entries in your browser. You can build and run it locally. Its hosted
-app is not currently running. Further entries and any content
+app is suspended (checked 2026-12-13). Further entries and any content
 generation are owner decisions, listed in [HOLD.md](HOLD.md). Release notes are
 in [docs/releases/](docs/releases/v1.2.md).
 
