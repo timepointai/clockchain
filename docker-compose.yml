@@ -1,6 +1,7 @@
 services:
   db:
-    image: postgres:17
+    # Same major version as CI and production.
+    image: postgres:18
     environment:
       POSTGRES_USER: clockchain
       POSTGRES_PASSWORD: clockchain
@@ -10,7 +11,11 @@ services:
       # Postgres), set DB_PORT to a free port and match it in DATABASE_URL.
       - "${DB_PORT:-5432}:5432"
     volumes:
-      - clockchain_pgdata:/var/lib/postgresql/data
+      # The postgres 18 image keeps its data under /var/lib/postgresql/18/docker,
+      # so the volume is mounted one level up, not at /var/lib/postgresql/data
+      # as for 17 and older. A volume made by the old postgres:17 setup must be
+      # recreated: run `make db-down` first.
+      - clockchain_pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U clockchain -d clockchain"]
       interval: 5s
