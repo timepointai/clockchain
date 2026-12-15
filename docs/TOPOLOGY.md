@@ -3,14 +3,14 @@
 One page that names every surface of the Clockchain v1 stack and where it is
 defined. Checked against source and the live hosts on 2026-10-14; the code
 sections were rechecked on 2026-11-23, and the list of running services was
-updated on 2026-12-13. How the parts work together is in
+updated on 2026-12-15. How the parts work together is in
 [ARCHITECTURE.md](ARCHITECTURE.md).
 
-State on 2026-12-13: the node, the database and the public gateway run. The
+State on 2026-12-15: the node, the database and the public gateway run. The
 hosted explorer at `timepoint-clockchain-explorer.fly.dev` serves on demand: its
 machine stops when idle and starts on the next request (checked 2026-12-15). The
 explorer also builds and runs locally from `web/explorer`. The three consumer services (Timepoint
-MCP server, API gateway, web app) were stopped on 2026-12-13 and nothing uses
+MCP server, API gateway, web app) were stopped on 2026-12-15 (start-on-request off) and nothing uses
 them.
 
 - HTTP routes, parameters and response shapes: [reference/openapi.json](reference/openapi.json)
@@ -51,9 +51,9 @@ them.
 | Python client `clockchain-public` 0.1.0 | `clients/python` | the 6 `/public/v1` routes | Vendored by timepoint-mcp, timepoint-api-gateway and timepoint-web-app. Does not verify. |
 | TypeScript client `@clockchain/public-client` 0.1.0 | `clients/typescript` | the 6 `/public/v1` routes | Fixtures in `clients/fixtures/v1`, replayed through cc-gateway in CI. |
 
-## Former consumers (other repos; stopped 2026-12-13)
+## Former consumers (other repos; stopped 2026-12-15)
 
-The MCP server, API gateway and web app were stopped on 2026-12-13. The rows
+The MCP server, API gateway and web app were stopped on 2026-12-15 (start-on-request off). The rows
 below record what each called while it ran. The audit is in
 [INTEGRATIONS.md](INTEGRATIONS.md).
 

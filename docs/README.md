@@ -38,7 +38,7 @@ Dated records of how v1 was built and launched. Accurate for their date; skip th
 - [LAUNCH-EVIDENCE.md](LAUNCH-EVIDENCE.md): maps each launch gate of issue #6 to merged PRs and tests.
 - [releases/v1.0.md](releases/v1.0.md), [releases/v1.1.md](releases/v1.1.md), [releases/v1.2.md](releases/v1.2.md): release notes.
 - [design/STAGE-A.md](design/STAGE-A.md) to [design/STAGE-G.md](design/STAGE-G.md): the stage-by-stage build record. STAGE-G also holds the contracts for the public gateway and clients.
-- [INTEGRATIONS.md](INTEGRATIONS.md): the October 2026 audit of consumers of the node API. The three consumer services were stopped on 2026-12-13. Also describes the typed clients in [../clients/](../clients/README.md).
+- [INTEGRATIONS.md](INTEGRATIONS.md): the October 2026 audit of consumers of the node API. The three consumer services were stopped on 2026-12-15 (start-on-request off). Also describes the typed clients in [../clients/](../clients/README.md).
 
 ## Legacy v0 (archive)
 

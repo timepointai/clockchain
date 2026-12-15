@@ -1,6 +1,6 @@
 # Integrations
 
-> Historical audit, accurate for its pinned commits. The three consumer services it covers were stopped on 2026-12-13.
+> Historical audit, accurate for its pinned commits. The three consumer services it covers were stopped on 2026-12-15 (start-on-request off).
 
 Stage (g) G7 ([STAGE-G.md](design/STAGE-G.md)). This page records every audited
 consumer of the Clockchain node API, what each one does now that production
@@ -450,9 +450,9 @@ bare gateway origin, `https://clockchain.timepointai.com` (the alias
 
 | Repository | PR and status | With the flag on |
 |---|---|---|
-| timepoint-mcp | [timepoint-mcp#13](https://github.com/timepointai/timepoint-mcp/pull/13), merged 2026-10-09; on from 2026-10-12 on Fly; service stopped 2026-12-13 | v1 read tools replace the legacy read tools; write tools unchanged |
-| timepoint-api-gateway | [timepoint-api-gateway#56](https://github.com/timepointai/timepoint-api-gateway/pull/56), merged 2026-10-09; on from 2026-10-12 on Fly; service stopped 2026-12-13 | Read-only `/api/v1/clockchain/v1/*` passthrough to `/public/v1` |
-| timepoint-web-app | [timepoint-web-app#345](https://github.com/timepointai/timepoint-web-app/pull/345), merged 2026-10-09; on from 2026-10-12 on Fly; service stopped 2026-12-13 | `/clockchain` lists v1 subjects, and `/clockchain/v1/subjects/{id}` shows one. With the flag off that URL still reaches the legacy handler |
+| timepoint-mcp | [timepoint-mcp#13](https://github.com/timepointai/timepoint-mcp/pull/13), merged 2026-10-09; on from 2026-10-12 on Fly; service stopped 2026-12-15 | v1 read tools replace the legacy read tools; write tools unchanged |
+| timepoint-api-gateway | [timepoint-api-gateway#56](https://github.com/timepointai/timepoint-api-gateway/pull/56), merged 2026-10-09; on from 2026-10-12 on Fly; service stopped 2026-12-15 | Read-only `/api/v1/clockchain/v1/*` passthrough to `/public/v1` |
+| timepoint-web-app | [timepoint-web-app#345](https://github.com/timepointai/timepoint-web-app/pull/345), merged 2026-10-09; on from 2026-10-12 on Fly; service stopped 2026-12-15 | `/clockchain` lists v1 subjects, and `/clockchain/v1/subjects/{id}` shows one. With the flag off that URL still reaches the legacy handler |
 
 No PR was opened for timepoint-beta, which has nothing to migrate, or for
 timepoint-flash, which is archived and has no v1 mapping.

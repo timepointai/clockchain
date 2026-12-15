@@ -180,7 +180,7 @@ call Clockchain, never the other way round.
 - Callers use the public read API (`/public/v1`) through the gateway, directly
   or through a typed client. Each only reads. The former consumer services
   (the Timepoint MCP server, the API gateway and the web app) were stopped on
-  2026-12-13.
+  2026-12-15 (start-on-request off).
 - The node itself stays on a private network. Only the gateway holds its read
   key.
 - Timepoint Beta (the simulation engine) does not call Clockchain.

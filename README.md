@@ -31,7 +31,7 @@ the ontology and hash rules; the pinned copy is in `vendor/tt/`.
 Some older Timepoint services were written for the retired Python Clockchain
 API, which v1 does not serve. Timepoint Beta, the simulation engine, does not
 call Clockchain at all. The three services that read from it (the MCP server,
-the API gateway and the web app) were stopped on 2026-12-13;
+the API gateway and the web app) were stopped on 2026-12-15 (start-on-request off);
 [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) is the historical audit of them.
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) shows where Clockchain sits.
 
