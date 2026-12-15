@@ -4,7 +4,7 @@
     "title": "Clockchain v1",
     "version": "1.2",
     "summary": "Public read gateway (/public/v1) and private node API.",
-    "description": "Generated from source by hand and checked against the routers by ops/test_openapi_routes.py: cc-gateway (crates/cc-gateway/src/lib.rs router) and cc-node v1 (crates/cc-node/src/serve_v1.rs router_with). Contract prose: docs/PUBLIC-ACCESS.md (gateway) and docs/USING-THE-NODE.md (node). Map of the whole stack: docs/TOPOLOGY.md.\n\nGateway rules: GET/HEAD only (other methods 405 read_only, OPTIONS 204), unknown paths 404 no_such_route, 60 requests/min per client address (429 rate_limited with Retry-After), every response carries CORS `*`, cache-control no-store, nosniff, no-referrer and a deny-all CSP. Unknown or repeated query parameters are 400 invalid_query."
+    "description": "Generated from source by hand and checked against the routers by ops/test_openapi_routes.py: cc-gateway (crates/cc-gateway/src/lib.rs router) and cc-node v1 (crates/cc-node/src/serve_v1.rs router_with). Contract prose: docs/PUBLIC-ACCESS.md (gateway) and docs/USING-THE-NODE.md (node). Map of the whole stack: docs/TOPOLOGY.md.\n\nGateway rules: GET and HEAD only. A mounted route answers HEAD as it answers GET, without the body. On every path, mounted or not, OPTIONS is answered 204 (access-control-allow-methods: GET, HEAD, OPTIONS; access-control-max-age: 600) and any other method is 405 read_only (Allow: GET, HEAD, OPTIONS), both before routing. Unknown paths are 404 no_such_route. Rate limit: per client address (IPv6 clients by /64), CC_GATEWAY_RATE_PER_MINUTE requests per minute sustained, default 60, with a burst of the same size, so one client gets at most 2 x rate - 1 requests in any 60 s window; it is checked before the method guard, so every method counts, and a refused request is 429 rate_limited with Retry-After. Every response carries CORS `*`, cache-control no-store, nosniff, no-referrer, a deny-all CSP, x-robots-tag noindex, nofollow and access-control-expose-headers: retry-after, x-cache. The five routes that forward a query string to the node (snapshot, subjects, prose, support, receipts) answer an unknown or repeated query parameter with 400 invalid_query; the index and health ignore any query string."
   },
   "servers": [
     {
@@ -30,7 +30,7 @@
           "public"
         ],
         "summary": "Index of the public routes",
-        "description": "The same body as GET /public/v1. Answered by the gateway itself: a fixed document, no node call, no x-cache. Also answers HEAD.",
+        "description": "The same body as GET /public/v1. Answered by the gateway itself: a fixed document, no node call, no x-cache. Also answers HEAD (no body) and OPTIONS (204 preflight).",
         "parameters": [],
         "responses": {
           "200": {
@@ -42,6 +42,12 @@
                 }
               }
             }
+          },
+          "404": {
+            "$ref": "#/components/responses/NoSuchRoute"
+          },
+          "405": {
+            "$ref": "#/components/responses/ReadOnly"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -63,7 +69,7 @@
           "public"
         ],
         "summary": "Index of the public routes",
-        "description": "Lists the six read routes with a path template and one line each, plus links to the contract prose and this document. Answered by the gateway itself: a fixed document, no node call, no x-cache. `/public/v1/` answers the same. Also answers HEAD.",
+        "description": "Lists the six read routes with a path template and one line each, plus links to the contract prose and this document. Answered by the gateway itself: a fixed document, no node call, no x-cache. `/public/v1/` answers the same. Also answers HEAD (no body) and OPTIONS (204 preflight).",
         "parameters": [],
         "responses": {
           "200": {
@@ -75,6 +81,12 @@
                 }
               }
             }
+          },
+          "404": {
+            "$ref": "#/components/responses/NoSuchRoute"
+          },
+          "405": {
+            "$ref": "#/components/responses/ReadOnly"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -96,7 +108,7 @@
           "public"
         ],
         "summary": "Ledger identity and posture",
-        "description": "Node /health minus `instance`. Not cached. Also answers HEAD.",
+        "description": "Node /health minus `instance`. Not cached, no x-cache. Takes no parameters: a query string is ignored and is not forwarded to the node. Also answers HEAD (no body) and OPTIONS (204 preflight).",
         "parameters": [],
         "responses": {
           "200": {
@@ -109,15 +121,11 @@
               }
             }
           },
-          "400": {
-            "description": "invalid_query or an invalid identifier",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
+          "404": {
+            "$ref": "#/components/responses/NoSuchRoute"
+          },
+          "405": {
+            "$ref": "#/components/responses/ReadOnly"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -159,7 +167,7 @@
           "public"
         ],
         "summary": "The full committed corpus",
-        "description": "Maps to node GET /v1/snapshot. Pass fold_version and fold_manifest together or not at all.",
+        "description": "Maps to node GET /v1/snapshot. Pass fold_version and fold_manifest together or not at all. Also answers HEAD (no body) and OPTIONS (204 preflight).",
         "parameters": [
           {
             "name": "fold_version",
@@ -184,6 +192,11 @@
         "responses": {
           "200": {
             "description": "OK (x-cache: hit|miss)",
+            "headers": {
+              "x-cache": {
+                "$ref": "#/components/headers/XCache"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -193,7 +206,12 @@
             }
           },
           "400": {
-            "description": "invalid_query or an invalid identifier",
+            "description": "invalid_query (an unknown or repeated parameter) or invalid_fold_request (only one of fold_version and fold_manifest given, a fold_version that is not canonical decimal 0-65535, or a fold_manifest that is not 64 lowercase hex). Never cached: x-cache is miss.",
+            "headers": {
+              "x-cache": {
+                "$ref": "#/components/headers/XCache"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -202,8 +220,19 @@
               }
             }
           },
+          "404": {
+            "$ref": "#/components/responses/NoSuchRoute"
+          },
+          "405": {
+            "$ref": "#/components/responses/ReadOnly"
+          },
           "409": {
-            "description": "unsupported_fold_version",
+            "description": "unsupported_fold_version: the requested fold is not the one the node is bound to. Never cached: x-cache is miss.",
+            "headers": {
+              "x-cache": {
+                "$ref": "#/components/headers/XCache"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -252,7 +281,7 @@
           "public"
         ],
         "summary": "One subject as of a coordinate",
-        "description": "Maps to node GET /v1/subjects/{id}. 404 subject_unknown still returns the full body with visibility `subject_unknown`.",
+        "description": "Maps to node GET /v1/subjects/{id}. 404 subject_unknown still returns the full body with visibility `subject_unknown`. Also answers HEAD (no body) and OPTIONS (204 preflight).",
         "parameters": [
           {
             "name": "subject_id",
@@ -278,6 +307,11 @@
         "responses": {
           "200": {
             "description": "OK (x-cache: hit|miss)",
+            "headers": {
+              "x-cache": {
+                "$ref": "#/components/headers/XCache"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -287,7 +321,12 @@
             }
           },
           "400": {
-            "description": "invalid_query or an invalid identifier",
+            "description": "invalid_query (an unknown or repeated parameter), invalid_subject_id (the path id is not 64 lowercase hex) or invalid_as_of (as_of is not 64 lowercase hex), checked in that order. Never cached: x-cache is miss.",
+            "headers": {
+              "x-cache": {
+                "$ref": "#/components/headers/XCache"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -297,7 +336,12 @@
             }
           },
           "404": {
-            "description": "subject_unknown",
+            "description": "subject_unknown: not an error object but the full read body, with visibility `subject_unknown` (x-cache: hit|miss). A path that does not match this template (an empty id, an extra segment) is the gateway's 404 no_such_route instead; see components.responses.NoSuchRoute.",
+            "headers": {
+              "x-cache": {
+                "$ref": "#/components/headers/XCache"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -305,6 +349,9 @@
                 }
               }
             }
+          },
+          "405": {
+            "$ref": "#/components/responses/ReadOnly"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -346,7 +393,7 @@
           "public"
         ],
         "summary": "Prose body of a revision",
-        "description": "Maps to node GET /v1/revisions/{rev}/prose.",
+        "description": "Maps to node GET /v1/revisions/{rev}/prose. Also answers HEAD (no body) and OPTIONS (204 preflight).",
         "parameters": [
           {
             "name": "revision",
@@ -362,6 +409,11 @@
         "responses": {
           "200": {
             "description": "OK (x-cache: hit|miss)",
+            "headers": {
+              "x-cache": {
+                "$ref": "#/components/headers/XCache"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -371,7 +423,12 @@
             }
           },
           "400": {
-            "description": "invalid_query or an invalid identifier",
+            "description": "invalid_query (any query parameter: this route takes none) or invalid_revision_id (the path id is not 64 lowercase hex). Never cached: x-cache is miss.",
+            "headers": {
+              "x-cache": {
+                "$ref": "#/components/headers/XCache"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -381,7 +438,12 @@
             }
           },
           "404": {
-            "description": "revision_unknown",
+            "description": "revision_unknown: no revision of the committed corpus has this id. The error body names no corpus digest, so it is never cached: x-cache is miss. A path that does not match this template is the gateway's 404 no_such_route instead; see components.responses.NoSuchRoute.",
+            "headers": {
+              "x-cache": {
+                "$ref": "#/components/headers/XCache"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -389,6 +451,9 @@
                 }
               }
             }
+          },
+          "405": {
+            "$ref": "#/components/responses/ReadOnly"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -430,7 +495,7 @@
           "public"
         ],
         "summary": "Recorded support between two subjects",
-        "description": "Maps to node GET /v1/support.",
+        "description": "Maps to node GET /v1/support. Also answers HEAD (no body) and OPTIONS (204 preflight).",
         "parameters": [
           {
             "name": "from",
@@ -466,6 +531,11 @@
         "responses": {
           "200": {
             "description": "OK (x-cache: hit|miss)",
+            "headers": {
+              "x-cache": {
+                "$ref": "#/components/headers/XCache"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -475,7 +545,12 @@
             }
           },
           "400": {
-            "description": "invalid_query or an invalid identifier",
+            "description": "invalid_query (an unknown or repeated parameter), invalid_support_query (from or to is missing or not 64 lowercase hex) or invalid_as_of (as_of is not 64 lowercase hex), checked in that order. Never cached: x-cache is miss.",
+            "headers": {
+              "x-cache": {
+                "$ref": "#/components/headers/XCache"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -483,6 +558,12 @@
                 }
               }
             }
+          },
+          "404": {
+            "$ref": "#/components/responses/NoSuchRoute"
+          },
+          "405": {
+            "$ref": "#/components/responses/ReadOnly"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -524,7 +605,7 @@
           "public"
         ],
         "summary": "Node receipts for one event",
-        "description": "Maps to node GET /v1/receipts/{event}. Never cached.",
+        "description": "Maps to node GET /v1/receipts/{event}. Never cached, no x-cache. Also answers HEAD (no body) and OPTIONS (204 preflight).",
         "parameters": [
           {
             "name": "event",
@@ -549,7 +630,7 @@
             }
           },
           "400": {
-            "description": "invalid_query or an invalid identifier",
+            "description": "invalid_query (any query parameter: this route takes none) or invalid_event_id (the path id is not 64 lowercase hex)",
             "content": {
               "application/json": {
                 "schema": {
@@ -559,7 +640,7 @@
             }
           },
           "404": {
-            "description": "no_receipt",
+            "description": "no_receipt: the node retains no receipt for this event. A path that does not match this template is the gateway's 404 no_such_route instead; see components.responses.NoSuchRoute.",
             "content": {
               "application/json": {
                 "schema": {
@@ -567,6 +648,9 @@
                 }
               }
             }
+          },
+          "405": {
+            "$ref": "#/components/responses/ReadOnly"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -738,6 +822,16 @@
               }
             }
           },
+          "400": {
+            "description": "invalid_query (an unknown or repeated parameter) or invalid_fold_request (only one of fold_version and fold_manifest given, a fold_version that is not canonical decimal 0-65535, or a fold_manifest that is not 64 lowercase hex)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "unauthorized (WWW-Authenticate: Bearer)",
             "content": {
@@ -748,8 +842,18 @@
               }
             }
           },
+          "409": {
+            "description": "unsupported_fold_version: the requested fold is not the one the node is bound to",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "503": {
-            "description": "busy (Retry-After: 1), store_unavailable or frozen",
+            "description": "busy (every read permit is taken; Retry-After: 1), store_unavailable (database error) or another store refusal named in `error`",
             "content": {
               "application/json": {
                 "schema": {
@@ -818,6 +922,16 @@
               }
             }
           },
+          "400": {
+            "description": "invalid_query (an unknown or repeated parameter), invalid_subject_id (the path id is not 64 lowercase hex) or invalid_as_of (as_of is not 64 lowercase hex), checked in that order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "unauthorized (WWW-Authenticate: Bearer)",
             "content": {
@@ -828,8 +942,18 @@
               }
             }
           },
+          "404": {
+            "description": "subject_unknown: not an error object but the full read body, with visibility `subject_unknown`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubjectView"
+                }
+              }
+            }
+          },
           "503": {
-            "description": "busy (Retry-After: 1), store_unavailable or frozen",
+            "description": "busy (every read permit is taken; Retry-After: 1), store_unavailable (database error) or another store refusal named in `error`",
             "content": {
               "application/json": {
                 "schema": {
@@ -888,6 +1012,16 @@
               }
             }
           },
+          "400": {
+            "description": "invalid_query (any query parameter: this route takes none) or invalid_revision_id (the path id is not 64 lowercase hex)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "unauthorized (WWW-Authenticate: Bearer)",
             "content": {
@@ -898,8 +1032,18 @@
               }
             }
           },
+          "404": {
+            "description": "revision_unknown: no revision of the committed corpus has this id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "503": {
-            "description": "busy (Retry-After: 1), store_unavailable or frozen",
+            "description": "busy (every read permit is taken; Retry-After: 1), body_verification_failed (the retained body could not be read or does not match its hash), store_unavailable (database error) or another store refusal named in `error`",
             "content": {
               "application/json": {
                 "schema": {
@@ -978,6 +1122,16 @@
               }
             }
           },
+          "400": {
+            "description": "invalid_query (an unknown or repeated parameter), invalid_support_query (from or to is missing or not 64 lowercase hex) or invalid_as_of (as_of is not 64 lowercase hex), checked in that order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "unauthorized (WWW-Authenticate: Bearer)",
             "content": {
@@ -989,7 +1143,7 @@
             }
           },
           "503": {
-            "description": "busy (Retry-After: 1), store_unavailable or frozen",
+            "description": "busy (every read permit is taken; Retry-After: 1), store_unavailable (database error) or another store refusal named in `error`",
             "content": {
               "application/json": {
                 "schema": {
@@ -1048,6 +1202,16 @@
               }
             }
           },
+          "400": {
+            "description": "invalid_query (any query parameter: this route takes none) or invalid_event_id (the path id is not 64 lowercase hex)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "unauthorized (WWW-Authenticate: Bearer)",
             "content": {
@@ -1058,8 +1222,18 @@
               }
             }
           },
+          "404": {
+            "description": "no_receipt: the node retains no receipt for this event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "503": {
-            "description": "busy (Retry-After: 1), store_unavailable or frozen",
+            "description": "busy (every read permit is taken; Retry-After: 1), receipt_verification_failed (a retained receipt failed verification), store_unavailable (database error) or another store refusal named in `error`",
             "content": {
               "application/json": {
                 "schema": {
@@ -1107,6 +1281,16 @@
               }
             }
           },
+          "400": {
+            "description": "invalid_query (any query parameter: this route takes none)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "unauthorized (WWW-Authenticate: Bearer)",
             "content": {
@@ -1118,7 +1302,7 @@
             }
           },
           "503": {
-            "description": "busy (Retry-After: 1), store_unavailable or frozen",
+            "description": "no_seal_key (no CC_V1_NODE_SEED), seal_unavailable (signing failed), busy (every read permit is taken; Retry-After: 1), store_unavailable (database error) or another store refusal named in `error`",
             "content": {
               "application/json": {
                 "schema": {
@@ -1165,6 +1349,16 @@
           "422": {
             "description": "invalid"
           },
+          "400": {
+            "description": "invalid_query (any query parameter: this route takes none)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "unauthorized (WWW-Authenticate: Bearer)",
             "content": {
@@ -1186,7 +1380,7 @@
             }
           },
           "503": {
-            "description": "busy (Retry-After: 1), store_unavailable or frozen",
+            "description": "frozen (the node's posture is frozen) or admission_unavailable (the store could not admit). Not under the read limit, so never busy.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1253,7 +1447,7 @@
             "description": "retained"
           },
           "400": {
-            "description": "invalid_body_hash",
+            "description": "invalid_query (any query parameter: this route takes none) or invalid_body_hash (the path is not 64 lowercase hex)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1293,7 +1487,7 @@
             }
           },
           "503": {
-            "description": "busy (Retry-After: 1), store_unavailable or frozen",
+            "description": "frozen (the node's posture is frozen), store_unavailable (database error) or another store refusal named in `error`. Not under the read limit, so never busy.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1352,6 +1546,16 @@
               }
             }
           },
+          "400": {
+            "description": "invalid_query (any query parameter: this route takes none)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "unauthorized (WWW-Authenticate: Bearer)",
             "content": {
@@ -1373,7 +1577,7 @@
             }
           },
           "503": {
-            "description": "busy (Retry-After: 1), store_unavailable or frozen",
+            "description": "store_unavailable (database error) or another store refusal named in `error`. Not under the read limit, so never busy; served in frozen posture too.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1410,9 +1614,21 @@
         "description": "CC_NODE_API_KEY (read+write) or CC_NODE_READ_KEY (read)."
       }
     },
+    "headers": {
+      "XCache": {
+        "description": "Sent by the four corpus reads (snapshot, subjects, prose, support) on every answer passed through from the node: `hit` when the body came from the gateway's cache for the current corpus digest, `miss` when it was read from the node. Only 200 and 404 answers that name a corpus digest are cached, so 400, 409 and 404 revision_unknown are always `miss`. Absent on the index, health, receipts and every gateway refusal (404 no_such_route, 405, 429, 502, 503).",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "hit",
+            "miss"
+          ]
+        }
+      }
+    },
     "responses": {
       "RateLimited": {
-        "description": "rate_limited",
+        "description": "rate_limited: this client address is over the rate limit (see info), or the limiter's client table is full and no tracked client is idle, so a new client is refused rather than admitted unmetered. Checked before the method guard and before routing, so any method on any path can receive it. Retry-After is whole seconds, rounded up, at least 1.",
         "headers": {
           "Retry-After": {
             "schema": {
@@ -1428,6 +1644,41 @@
             }
           }
         }
+      },
+      "NoSuchRoute": {
+        "description": "no_such_route: the gateway's answer to any path it does not mount (for example a trailing slash on a route other than /public/v1, an extra segment, or an empty path parameter). A request that matches this operation's path never receives it; it is listed on the operation because OpenAPI has no place for a server-wide fallback. `detail` is the fixed text shown in the example.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "no_such_route",
+              "detail": "No such route. GET /public/v1 lists the routes."
+            }
+          }
+        }
+      },
+      "ReadOnly": {
+        "description": "read_only: the gateway's answer to any method other than GET, HEAD and OPTIONS, on every path, before routing. The GET this operation describes never receives it; it is listed on the operation because OpenAPI has no place for a server-wide method refusal. OPTIONS is answered 204 with access-control-allow-methods: GET, HEAD, OPTIONS and access-control-max-age: 600. `detail` is the fixed text shown in the example.",
+        "headers": {
+          "Allow": {
+            "schema": {
+              "const": "GET, HEAD, OPTIONS"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "read_only",
+              "detail": "This gateway is read-only. Use GET or HEAD."
+            }
+          }
+        }
       }
     },
     "schemas": {
@@ -1439,17 +1690,40 @@
         "properties": {
           "error": {
             "type": "string",
+            "description": "The stable code; match on this. The gateway emits no_such_route, read_only, rate_limited, node_unavailable and bad_gateway itself and passes the node's 400, 404 and 409 codes through unchanged. The remaining examples are answered by the node only. A node 503 may also carry another store refusal string.",
             "examples": [
-              "invalid_query",
               "no_such_route",
-              "rate_limited",
               "read_only",
+              "rate_limited",
               "node_unavailable",
-              "bad_gateway"
+              "bad_gateway",
+              "invalid_query",
+              "invalid_fold_request",
+              "invalid_subject_id",
+              "invalid_as_of",
+              "invalid_revision_id",
+              "invalid_support_query",
+              "invalid_event_id",
+              "revision_unknown",
+              "no_receipt",
+              "unsupported_fold_version",
+              "unauthorized",
+              "read_only_credential",
+              "invalid_body_hash",
+              "body_hash_mismatch",
+              "busy",
+              "store_unavailable",
+              "frozen",
+              "admission_unavailable",
+              "no_seal_key",
+              "seal_unavailable",
+              "body_verification_failed",
+              "receipt_verification_failed"
             ]
           },
           "detail": {
-            "type": "string"
+            "type": "string",
+            "description": "Fixed human-readable text; clients must match on `error`, never on this. The gateway sends it on exactly two refusals: 404 no_such_route (\"No such route. GET /public/v1 lists the routes.\") and 405 read_only (\"This gateway is read-only. Use GET or HEAD.\"). The node sends it on exactly two: 401 unauthorized and 403 read_only_credential. Absent on every other error."
           }
         }
       },
@@ -1688,8 +1962,8 @@
             "pattern": "^[0-9a-f]{64}$"
           },
           "revision": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{64}$"
+            "type": "object",
+            "description": "The revision record in its canonical projection form (id, subject, creating_event, body, asserted_time), where each hash is a list of 32 byte values, not a hex string."
           },
           "availability": {
             "enum": [
@@ -1766,11 +2040,13 @@
               "properties": {
                 "receipt": {
                   "type": "string",
-                  "pattern": "^[0-9a-f]{64}$"
+                  "pattern": "^([0-9a-f]{2})+$",
+                  "description": "The whole signed receipt as lowercase hex: the canonical receipt bytes followed by the 64-byte signature, so longer than 64 characters and of variable length. These bytes are authoritative; the other fields are their decoded form."
                 },
                 "receipt_digest": {
                   "type": "string",
-                  "pattern": "^[0-9a-f]{64}$"
+                  "pattern": "^[0-9a-f]{64}$",
+                  "description": "Hash of the `receipt` bytes."
                 },
                 "node_key": {
                   "type": "string",
