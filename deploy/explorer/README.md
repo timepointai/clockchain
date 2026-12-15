@@ -6,8 +6,7 @@ A separate Fly app template for the static
 from the browser; the app itself holds no key and reaches no node.
 
 Nothing here runs from CI or a cloud session. Public exposure and every Fly
-command are owner decisions and owner-run steps. The published URL, once there
-is one, is recorded in [docs/PUBLIC-ACCESS.md](../../docs/PUBLIC-ACCESS.md).
+command are owner decisions and owner-run steps. The published URL is recorded in [docs/PUBLIC-ACCESS.md](../../docs/PUBLIC-ACCESS.md).
 
 | File | Purpose |
 | --- | --- |

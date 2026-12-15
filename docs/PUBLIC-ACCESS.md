@@ -273,8 +273,8 @@ one corpus digest, the most recently observed one.
   cannot be sent to a host it was not issued for. The gateway logs no request
   lines, paths or client addresses.
 - **Writes are unreachable.** The method guard refuses everything but GET, HEAD
-  and OPTIONS. The gateway only ever issues `GET`. Only the six read paths are
-  mapped; no route reaches `/v1/candidates`, `/v1/bodies` or `/v1/export`. The
+  and OPTIONS. The gateway only ever issues `GET`. Only the index, which the
+  gateway answers itself, and the six read paths are mapped; no route reaches `/v1/candidates`, `/v1/bodies` or `/v1/export`. The
   binary has no `cc-node`, `cc-ledger` or `sqlx` dependency (the tests use them
   as dev-dependencies). The read key is
   refused on write routes by the node anyway.
@@ -374,8 +374,10 @@ fly ips allocate-v6 --app <public-app>
 
 ## Error codes
 
-A refusal is a JSON object `{"error":"<code>"}` with the status below. Read
-the code, not the status: several codes share a status.
+A refusal is a JSON object `{"error":"<code>"}` with the status below. The
+gateway's `404 no_such_route` and `405 read_only` also carry a `detail`
+sentence: `{"error":"<code>","detail":"<text>"}`. Read the code, not the
+status: several codes share a status.
 
 Refusals caused by the request. Fix the request before sending it again.
 
@@ -392,7 +394,7 @@ Refusals caused by the request. Fix the request before sending it again.
 | 404 | `revision_unknown` | The id is well formed, but the current corpus has no such revision. | Read the snapshot again and use an id it lists. |
 | 404 | `no_receipt` | The node holds no receipt for this event. A node without a receipt key issues none. | Nothing to fix. The event has no receipt on this node. |
 | 404 | none: a full read with `"visibility":"subject_unknown"` | The subject id is well formed, but the current corpus has no such subject. The body is a complete subject read with no `error` key. | Take the id from a snapshot's `subjects`. |
-| 404 | `no_such_route` | The path is not one of the six routes in [Contract](#contract-publicv1). | Check the path and its `/public/v1` prefix. |
+| 404 | `no_such_route` | The path is not one of the routes in [Contract](#contract-publicv1). The body's `detail` points to the route index. | Check the path and its `/public/v1` prefix. `GET /public/v1` (or `/`) lists every route. |
 | 405 | `read_only` | A method other than `GET`, `HEAD` or `OPTIONS`. The answer carries `Allow: GET, HEAD, OPTIONS`. | Use `GET`. |
 
 Refusals not caused by the request. The same request can succeed later.

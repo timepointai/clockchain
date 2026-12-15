@@ -44,6 +44,7 @@ the v0 routes exist. The design contract is [STAGE-F](design/STAGE-F.md).
 
 | Route | Answers |
 |---|---|
+| `GET /public/v1` (also `/public/v1/` and `/`) | The route index: each route's path and one line on what it returns. Answered by the gateway, with no node call. |
 | `GET /health` | Ledger identity and posture: `ledger`, `build`, `posture`, `fold_version`, `filter_version`, `curators`, `max_hops`, `semantic`. Not cached. |
 | `GET /snapshot` | The full committed corpus and its projection. Optional `fold_version` and `fold_manifest` together; `409` if this build does not serve that fold. |
 | `GET /subjects/{id}` | One subject. Optional `as_of`. |
@@ -53,7 +54,7 @@ the v0 routes exist. The design contract is [STAGE-F](design/STAGE-F.md).
 
 The gateway returns the node's JSON minus the top-level `instance` field. It
 refuses every method except GET, HEAD and OPTIONS (`405 read_only`), unknown
-paths are `404 no_such_route`, and over-limit requests are `429 rate_limited`
+paths are `404 no_such_route` with a `detail` pointing to the index, and over-limit requests are `429 rate_limited`
 with `Retry-After`. There is no seal and no export on the public side. Full
 status mapping is in [PUBLIC-ACCESS.md](PUBLIC-ACCESS.md).
 

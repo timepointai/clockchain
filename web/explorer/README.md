@@ -101,10 +101,10 @@ synthetic fixture without a gateway; it answers only recorded reads.
 serves `dist/` this way: unprivileged nginx with the `.wasm` type, the
 security headers and a health route. Deploying it is an owner step.
 
-The hosted explorer is not currently running. Its address was
-`https://timepoint-clockchain-explorer.fly.dev`; that app is suspended. Run
-the explorer locally instead: build `dist/` against the public gateway and
-serve it as static files.
+The hosted explorer is at `https://timepoint-clockchain-explorer.fly.dev`.
+Its machine stops when idle and starts on the next request, so the first page
+load can take a few seconds. To run the explorer locally instead, build
+`dist/` against the public gateway and serve it as static files.
 
 ```sh
 web/explorer/build.sh --api-base https://clockchain.timepointai.com/public/v1
