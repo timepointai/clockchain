@@ -52,7 +52,14 @@ export FIXTURE_ADMIN_URL="${FIXTURE_ADMIN_URL:-$TEST_DATABASE_URL}"
 # Anything looser lets libpq fill the gaps from PGHOST, PGPORT or the socket, or
 # points the drops at a remote server. The password is also needed by the test
 # `boot_failures_print_no_credentials`, which rewrites it and fails without one.
-[[ "$TEST_DATABASE_URL" =~ ^postgres(ql)?://[^:/@]+:[^@]+@(localhost|127\.0\.0\.1|\[::1\]):[0-9]+/[^/?]+$ ]] || {
+# The password may not hold `/`, `?` or `#`: libpq ends the user info at the
+# first `/`, so `postgres://u:x@evil:5432/x@localhost:5432/db` would connect to
+# evil. PGHOSTADDR overrides the URL's host, so it must be unset.
+[[ -z "${PGHOSTADDR:-}" ]] || {
+    echo "PGHOSTADDR is set and would override TEST_DATABASE_URL's host: unset it" >&2
+    exit 1
+}
+[[ "$TEST_DATABASE_URL" =~ ^postgres(ql)?://[^:/@?#]+:[^@/?#]+@(localhost|127\.0\.0\.1|\[::1\]):[0-9]+/[^/?#@]+$ ]] || {
     echo "TEST_DATABASE_URL must be postgres://user:password@localhost:port/db" >&2
     echo "(a loopback host, an explicit port, no query string): this script drops" >&2
     echo "cc_test_% databases and the cc_app role on the cluster it names" >&2
