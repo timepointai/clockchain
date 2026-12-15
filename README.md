@@ -42,8 +42,10 @@ subject, the 1968 Engelbart demo, and two events. The node is private. A
 read-only public gateway serves the corpus at
 `https://clockchain.timepointai.com/public/v1`. The static
 [explorer](web/explorer/README.md) in `web/explorer` reads the gateway and
-verifies entries in your browser. You can build and run it locally. Its hosted
-app is suspended (checked 2026-12-13). Further entries and any content
+verifies entries in your browser. It is hosted at
+`https://timepoint-clockchain-explorer.fly.dev`, whose machine stops when idle
+and starts on the next request, and you can also build and run it locally.
+Further entries and any content
 generation are owner decisions, listed in [HOLD.md](HOLD.md). Release notes are
 in [docs/releases/](docs/releases/v1.2.md).
 

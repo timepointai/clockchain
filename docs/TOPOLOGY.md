@@ -7,8 +7,9 @@ updated on 2026-12-13. How the parts work together is in
 [ARCHITECTURE.md](ARCHITECTURE.md).
 
 State on 2026-12-13: the node, the database and the public gateway run. The
-hosted explorer app is suspended and does not serve; the explorer still builds
-and runs locally from `web/explorer`. The three consumer services (Timepoint
+hosted explorer at `timepoint-clockchain-explorer.fly.dev` serves on demand: its
+machine stops when idle and starts on the next request (checked 2026-12-15). The
+explorer also builds and runs locally from `web/explorer`. The three consumer services (Timepoint
 MCP server, API gateway, web app) were stopped on 2026-12-13 and nothing uses
 them.
 
@@ -21,7 +22,7 @@ them.
 ```
  browsers / agents / apps
    │
-   ├─ explorer run locally (web/explorer) ── static explorer + Wasm verifier ───┐
+   ├─ timepoint-clockchain-explorer.fly.dev ── static explorer + Wasm verifier ─┐
    ├─ Python / TypeScript public clients ───────────────────────────────────────┤
    ▼                                                                            ▼
  clockchain.timepointai.com/public/v1   (= timepoint-clockchain-gateway.fly.dev)
@@ -39,8 +40,8 @@ them.
 | Service | Where | Source | Exposes |
 |---|---|---|---|
 | Node | private Fly app | `crates/cc-node` (`serve_v1.rs::router_with`) | 12 routes: health, ready, robots, 6 reads (snapshot, subjects, prose, support, receipts, seal), 3 writes (candidates, bodies, export). Auth: read key or API key; writes API key only. |
-| Public gateway | `clockchain.timepointai.com`, `timepoint-clockchain-gateway.fly.dev` | `crates/cc-gateway` (`lib.rs::router`), template `deploy/public/` | 6 routes under `/public/v1`: health, snapshot, subjects, prose, support, receipts. No seal or export. |
-| Explorer | run locally; the hosted app `timepoint-clockchain-explorer.fly.dev` is suspended and does not serve | `web/explorer`, `crates/cc-wasm-verify`, template `deploy/explorer/` | Views `#/` subjects, `#/subject/{id}`, `#/dag`, `#/edges`, `#/kind/{id}`, `#/verify`. Recomputes event ids, corpus digest, filter_version and commitment in the browser; signatures only with a supplied export. |
+| Public gateway | `clockchain.timepointai.com`, `timepoint-clockchain-gateway.fly.dev` | `crates/cc-gateway` (`lib.rs::router`), template `deploy/public/` | The index (`/public/v1`, also `/`) and 6 reads under `/public/v1`: health, snapshot, subjects, prose, support, receipts. No seal or export. |
+| Explorer | `timepoint-clockchain-explorer.fly.dev` (stops when idle, starts on request), or run locally | `web/explorer`, `crates/cc-wasm-verify`, template `deploy/explorer/` | Views `#/` subjects, `#/subject/{id}`, `#/dag`, `#/edges`, `#/kind/{id}`, `#/verify`. Recomputes event ids, corpus digest, filter_version and commitment in the browser; signatures only with a supplied export. |
 | Database | private Fly app | `migrations/` (v0) and the v1 store in `cc-node` | Postgres, private. |
 
 ## Clients
