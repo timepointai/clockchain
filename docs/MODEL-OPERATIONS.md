@@ -1,5 +1,7 @@
 # Human-selected models and daily review
 
+> Generation is held; see [HOLD.md](../HOLD.md).
+
 Humans choose the model, serving provider and reasoning configuration. The daily
 job discovers changes and prepares a review report. It never selects a route,
 makes paid inference calls, enables generation, or publishes content. An explicit

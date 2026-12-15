@@ -1,5 +1,7 @@
 # Image integrity
 
+> Describes the legacy v0 node; v1 does not serve these routes.
+
 `GET /health/deep` evaluates the entire attachment catalog against current
 moment projections in one SQL snapshot. Its `media` report includes:
 

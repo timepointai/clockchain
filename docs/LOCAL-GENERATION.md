@@ -1,5 +1,7 @@
 # Small local open-model pilot
 
+> Generation is held; see [HOLD.md](../HOLD.md).
+
 For the planned shared hosted/local pipeline and recurring model qualification,
 see [adaptive generation](ADAPTIVE-GENERATION.md). The bounded pilot below remains
 the current local implementation.

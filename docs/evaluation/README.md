@@ -1,5 +1,7 @@
 # Evidence audit and evaluation
 
+> Describes the legacy v0 node; v1 does not serve these routes.
+
 Historical truth is the objective. The [historical evidence standard](design-boundaries.md)
 describes how source review supports revisable historical conclusions. Technical
 checks make that work auditable and report their own scope explicitly.
